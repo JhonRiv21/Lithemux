@@ -6,7 +6,8 @@ use std::rc::Rc;
 
 use gpui::{App, Context, WindowAppearance};
 use lithemux_core::modules::settings::{
-    Preferences, SettingKey, SqliteSettingsRepository, load_preferences, set_config, unset_config,
+    Preferences, SettingKey, SqliteSettingsRepository, appearance_for, load_preferences,
+    set_config, unset_config,
 };
 
 use super::live::Live;
@@ -30,8 +31,13 @@ impl Live {
     /// look of the terminals. Returns whether anything on screen changed.
     pub(super) fn follow_the_settings(&mut self, cx: &App) -> bool {
         let preferences = load_preferences(&SqliteSettingsRepository::new(&self.db));
-        let is_light = theme::is_light_for(preferences.theme, system_is_dark(cx));
-        let theme_changed = theme::use_light(is_light);
+        let appearance = appearance_for(
+            preferences.theme,
+            preferences.dark_colors,
+            preferences.light_colors,
+            system_is_dark(cx),
+        );
+        let theme_changed = theme::use_appearance(appearance);
         let family = self.usable_font(&preferences.font_family, cx);
         let look_changed = set_look(&family, preferences.font_size, preferences.scrollback);
         let language = Language::from(preferences.language);

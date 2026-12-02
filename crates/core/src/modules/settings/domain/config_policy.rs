@@ -1,10 +1,14 @@
+use std::sync::OnceLock;
+
+use crate::modules::settings::domain::colors::{DarkColors, LightColors};
 use crate::modules::settings::domain::setting_key::SettingKey;
 
 /// The settings the command line knows: the ones the settings window
-/// changes (PLAN §2.6); `sidebar_filter`, chosen in the sidebar (PLAN §3.8);
-/// and `last_claude_path`, which the launcher writes and can only be read or
+/// changes (PLAN §2.6), the palettes among them (PLAN §3G);
+/// `sidebar_filter`, chosen in the sidebar (PLAN §3.8); and
+/// `last_claude_path`, which the launcher writes and can only be read or
 /// unset from here.
-pub const CONFIGURABLE_KEYS: [SettingKey; 12] = [
+pub const CONFIGURABLE_KEYS: [SettingKey; 14] = [
     SettingKey::ClaudePath,
     SettingKey::ContextLanguage,
     SettingKey::Language,
@@ -14,6 +18,8 @@ pub const CONFIGURABLE_KEYS: [SettingKey; 12] = [
     SettingKey::FontFamily,
     SettingKey::FontSize,
     SettingKey::Theme,
+    SettingKey::DarkColors,
+    SettingKey::LightColors,
     SettingKey::VersionCheckHours,
     SettingKey::SidebarFilter,
     SettingKey::LastClaudePath,
@@ -58,8 +64,34 @@ pub fn checked_value(key: SettingKey, value: &str) -> Result<String, &'static st
             .ok_or("expected `light`, `dark` or `system`"),
         SettingKey::SidebarFilter => one_of(value, &["all", "active", "inactive"])
             .ok_or("expected `all`, `active` or `inactive`"),
+        SettingKey::DarkColors => DarkColors::named(&value.to_ascii_lowercase())
+            .map(|colors| colors.as_str().to_string())
+            .ok_or_else(|| expected_one_of(&DARK_NAMES, DarkColors::ALL.map(DarkColors::as_str))),
+        SettingKey::LightColors => LightColors::named(&value.to_ascii_lowercase())
+            .map(|colors| colors.as_str().to_string())
+            .ok_or_else(|| {
+                expected_one_of(&LIGHT_NAMES, LightColors::ALL.map(LightColors::as_str))
+            }),
         SettingKey::LastClaudePath => Err("lithemux writes this one; it can only be read or unset"),
     }
+}
+
+static DARK_NAMES: OnceLock<String> = OnceLock::new();
+static LIGHT_NAMES: OnceLock<String> = OnceLock::new();
+
+/// «expected `a`, `b` or `c`», said once from the list it names.
+fn expected_one_of<const N: usize>(
+    said: &'static OnceLock<String>,
+    names: [&str; N],
+) -> &'static str {
+    said.get_or_init(|| {
+        let quoted: Vec<String> = names.iter().map(|name| format!("`{name}`")).collect();
+        match quoted.split_last() {
+            Some((last, [])) => format!("expected {last}"),
+            Some((last, rest)) => format!("expected {} or {last}", rest.join(", ")),
+            None => "expected nothing".to_string(),
+        }
+    })
 }
 
 fn one_of(value: &str, allowed: &[&str]) -> Option<String> {

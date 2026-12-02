@@ -1,6 +1,7 @@
 //! The settings as the app uses them: typed, with a default for whatever
 //! is unset or was stored wrong.
 
+use crate::modules::settings::domain::colors::{DarkColors, LightColors};
 use crate::modules::settings::domain::config_policy::checked_value;
 use crate::modules::settings::domain::setting_key::SettingKey;
 
@@ -77,6 +78,8 @@ pub struct Preferences {
     /// How often the installed `claude` is asked for its version.
     pub version_check_hours: i64,
     pub sidebar_filter: SidebarFilter,
+    pub dark_colors: DarkColors,
+    pub light_colors: LightColors,
 }
 
 impl Default for Preferences {
@@ -93,6 +96,8 @@ impl Default for Preferences {
             theme: ThemeChoice::System,
             version_check_hours: DEFAULT_VERSION_CHECK_HOURS,
             sidebar_filter: SidebarFilter::All,
+            dark_colors: DarkColors::Graphite,
+            light_colors: LightColors::Paper,
         }
     }
 }
@@ -138,6 +143,12 @@ impl Preferences {
                 Some("inactive") => SidebarFilter::Inactive,
                 _ => SidebarFilter::All,
             },
+            dark_colors: valid(SettingKey::DarkColors)
+                .and_then(|v| DarkColors::named(&v))
+                .unwrap_or(defaults.dark_colors),
+            light_colors: valid(SettingKey::LightColors)
+                .and_then(|v| LightColors::named(&v))
+                .unwrap_or(defaults.light_colors),
         }
     }
 }

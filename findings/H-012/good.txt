@@ -1,0 +1,4 @@
+            .hover(|style| style.bg(rgb(theme::colors().accent)).text_color(rgb(theme::colors().on_accent)))
+            .hover(|style| style.bg(rgb(theme::colors().surface_active)))
+                    .bg(rgb(theme::colors().accent))
+            .drag_over::<CardDrag>(|style, _, _, _| style.border_color(rgb(theme::colors().accent)))

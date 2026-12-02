@@ -174,7 +174,11 @@ impl Workspace {
                         .rounded_sm()
                         .bg(rgb(theme::colors().surface_active))
                         .text_color(rgb(theme::colors().text))
-                        .hover(|style| style.bg(rgb(theme::colors().accent)))
+                        .hover(|style| {
+                            style
+                                .bg(rgb(theme::colors().accent))
+                                .text_color(rgb(theme::colors().on_accent))
+                        })
                         .on_click(cx.listener(move |this, _, window, cx| {
                             this.reopen(&session_id, window, cx);
                         }))

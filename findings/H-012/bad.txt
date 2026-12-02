@@ -1,0 +1,2 @@
+                        .hover(|style| style.bg(rgb(theme::colors().accent)))
+            .hover(|s| s.bg(rgb(colors.accent)))

@@ -440,3 +440,49 @@ Con las categorías de prueba del principio.
 8. **Con el spike** (build del paso 3 del Bloque 3C): con una página abierta y enfocada, pulsa cmd+f. Lo que escribas va a la búsqueda de la barra, no a la página.
 
 - [ ] PASA  - [ ] FALLA
+
+## Bloque 3G
+
+Variantes de color (§3G; D-72). Los pasos son de Jhon y la planificadora: la ejecutora no abrió la app.
+
+**Antes de empezar:** compila sin el spike (`cargo build --release`) y abre la app con dos terminales a la vista, una con `ls --color` o `git log --oneline --graph --color` para ver los colores ANSI.
+
+**Al terminar:** `$L config set theme system`, `$L config unset dark_colors`, `$L config unset light_colors`, con `L=~/Personal/lithemux/target/release/lithemux`.
+
+### 1. Desde el menú, en vivo
+
+- «Visualización → Tema» muestra Sistema, Claro y Oscuro, un separador, y «Colores oscuros» y «Colores claros». Las marcadas son Grafito y Papel.
+- Elige Oscuro y recorre Grafito, Medianoche, Bosque y Brasa. Con cada una:
+  - cambian la barra lateral, las pestañas, la barra de estado y el fondo de las terminales abiertas, sin reiniciar;
+  - el menú marca la elegida;
+  - el texto y los colores de `ls` se leen.
+- Elige Claro y recorre Papel, Arena y Bruma, igual.
+
+### 2. Ajustes y línea de órdenes
+
+- En Ajustes, debajo de Tema, hay una fila «Colores oscuros» y otra «Colores claros». Al elegir en una, cambian la app y la marca del menú.
+- En una terminal: `$L config set dark_colors midnight` con el tema oscuro. La app cambia en unos segundos, sin tocarla.
+- `$L config set dark_colors neon` se rechaza con el mensaje de valores esperados.
+
+### 3. Con «Sistema»
+
+- Elige Sistema, Medianoche y Arena.
+- Cambia macOS entre claro y oscuro (Ajustes del Sistema → Apariencia): la app pasa de Arena a Medianoche y vuelve.
+
+### 4. Al arrancar no hay destello
+
+- Con el tema Oscuro y Brasa, cierra la app (cmd+q) y ábrela. La ventana no aparece blanca ni un instante.
+- Repite con Claro y Bruma: no aparece oscura ni un instante.
+- Repite con Sistema en cada modo de macOS.
+
+### 5. Idioma
+
+- En inglés, los submenús dicen «Dark colors» / «Light colors» y las paletas «Graphite», «Midnight»…
+
+### 6. Ronda de correcciones del 3G
+
+- **Hover sobre el acento:** en un panel con una sesión detenida, pasa el puntero sobre «Abrir»/«Reanudar» con Medianoche, Bosque y Brasa. El texto se lee sobre el fondo de acento.
+- **Puntos de estado:** con Bosque, una sesión trabajando y otra en reposo tienen puntos de colores distintos a simple vista. Con Brasa, lo mismo para una que falló y una en reposo.
+- **Selección y colores de terminal:** con Arena y Bruma, selecciona texto en una terminal: la selección se ve. El amarillo y el cian de `ls --color` se leen.
+
+- [ ] PASA  - [ ] FALLA

@@ -1,7 +1,7 @@
 //! The windows of the app: the main one, with the sidebar and the
 //! workspace, and the settings. And what the menu bar asks of them.
 
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::rc::Rc;
 
 use gpui::{
@@ -13,7 +13,7 @@ use lithemux_core::platform::process::local_page::open_folder;
 use super::live::Live;
 use super::menus::{
     About, ImportFromCmux, Minimize, OpenDataFolder, OpenSettings, Quit, Zoom,
-    bind_keys as bind_menu_keys, set_menus,
+    bind_keys as bind_menu_keys, keep_the_menus_up_to_date,
 };
 use super::quit_signals::quit_on_signals;
 use super::session_keys::bind_keys as bind_session_keys;
@@ -247,23 +247,6 @@ fn handle_the_menu_bar(live: &Entity<Live>, main: WindowHandle<MainWindow>, cx: 
     cx.on_window_closed(move |cx, closed| {
         if closed == main.window_id() {
             cx.quit();
-        }
-    })
-    .detach();
-}
-
-/// The menus are set in the language of the interface, with the theme in
-/// use checked, and again whenever either changes.
-fn keep_the_menus_up_to_date(live: &Entity<Live>, cx: &mut App) {
-    let shown_with = |live: &Live| (live.texts.language(), live.preferences().theme);
-    let shown = Cell::new(shown_with(live.read(cx)));
-    let texts = Rc::clone(&live.read(cx).texts);
-    set_menus(cx, &texts, shown.get().1);
-    cx.observe(live, move |live, cx| {
-        let now = shown_with(live.read(cx));
-        if shown.replace(now) != now {
-            let texts = Rc::clone(&live.read(cx).texts);
-            set_menus(cx, &texts, now.1);
         }
     })
     .detach();

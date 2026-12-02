@@ -871,3 +871,150 @@ Corrida después del último cambio de código; después solo cambiaron document
 
 - **Paso 6 del Bloque 3D** de `F3-prueba-manual.md`, nuevo: plegado, Enter, atajos en la búsqueda, cmd+f con algo abierto, recorrer con «Inactivas», desplazamiento, espacios y spike.
 - Lo que tiene vista (5, 7 y 8, y el clic del 1) está cubierto por funciones puras donde se pudo. Lo demás solo se ve con la app.
+
+## Bloque 3G · Variantes de color
+
+*2026-12-02. §3G, en `main`. Decisión: D-72. Sin reglas H nuevas. Sin commit: todo queda en stage, junto al `docs/PLAN.md` que la planificadora dejó en stage.*
+
+### Qué se hizo
+
+| Parte | Dónde |
+|---|---|
+| Ajustes `dark_colors` y `light_colors`, aceptados por `lithemux config`; un valor desconocido cae al de hoy | `core/.../settings/domain/colors.rs`, `config_policy.rs`, `preferences.rs` |
+| Modo + paleta → `Appearance`, política pura | `core/.../settings/domain/appearance_policy.rs` |
+| 7 paletas de interfaz y de terminal | `app/src/theme/dark_schemes.rs`, `light_schemes.rs` |
+| La paleta en uso y los colores de la terminal | `theme::use_appearance`, `scheme_of`; `terminal_view/palette.rs` (ANSI por modo) |
+| «Visualización → Tema»: modos, separador, «Colores oscuros» y «Colores claros» | `app_shell/colors_menu.rs`, `theme_menu.rs` |
+| Una fila por modo en Ajustes | `settings_window/form.rs` |
+| El menú se rehace también al cambiar una paleta (la función pasó de `window.rs` a `menus.rs`) | `app_shell/menus.rs` |
+| Textos | `locales/en.toml`, `locales/es.toml` |
+
+### Pruebas
+
+- **`core`, `colors_test.rs`** (6):
+  - los nombres del plan;
+  - los tres modos por los dos estados de macOS y por cada paleta;
+  - por defecto, las de hoy;
+  - lo guardado es lo que se usa;
+  - un valor desconocido cae al de hoy;
+  - la línea de órdenes acepta solo las paletas de cada modo.
+- **`theme_test.rs`** (5), recorriendo todas las paletas:
+  - el contraste de todo texto sobre todo fondo (4,5:1, y 7:1 el texto sobre la ventana);
+  - el texto sobre el acento;
+  - Grafito y Papel con los valores de hoy;
+  - cada paleta es de su modo y distinta de las demás;
+  - los fondos y acentos son los del plan.
+- **`terminal_view/test/palette_test.rs`** (3):
+  - el texto de la terminal se lee sobre el fondo, la selección y el cursor;
+  - los ANSI llegan a 3:1 sobre cada fondo;
+  - los ANSI son los de su modo.
+- **`theme_menu_test.rs`** (5):
+  - la marca del modo;
+  - los dos idiomas;
+  - los submenús detrás del separador;
+  - el menú marca la paleta guardada en cada modo;
+  - cada entrada guarda su ajuste.
+- **`form_test.rs`** (1): una fila por modo, con sus paletas, y por defecto las de hoy.
+- **Integración, `theme_choice_test.rs`** (3, contra una base real):
+  - el menú y Ajustes ofrecen lo mismo;
+  - cada modo pinta en su modo;
+  - cada entrada de colores pinta con la paleta que nombra.
+
+**Las que vi fallar antes del código** (contra esqueletos):
+- `core`: 4 de 6, por aserción;
+- app: 8, por aserción. Las de los submenús detrás del separador, la marca y el guardado del menú, la fila de Ajustes, «los ANSI son los de su modo», «de su modo y distinta», los valores de hoy y los colores del plan.
+
+**No las vi fallar:**
+- en `core`, la de valores por defecto y la del valor desconocido: el esqueleto ya devolvía el valor por defecto;
+- las de contraste: con el esqueleto todas las paletas eran Grafito, que ya pasaba;
+- las de integración: no corrieron mientras fallaban las de la biblioteca, y al correr ya había código.
+
+**Cambios a tests existentes:**
+- los dos de modo de `theme_test` pasaron a la política de `core`;
+- `theme_menu_test` y `theme_choice_test` se adaptaron al submenú con separador y submenús, y a `stored_by`, que ahora dice también qué ajuste guarda.
+
+**Lo que no cubre un test:** que gpui repinte en vivo y que la ventana no destelle al abrir. El porqué está en D-70 y D-72; la prueba, en `F3-prueba-manual.md`, Bloque 3G.
+
+### Checklist de cierre
+
+Corrida después del último cambio de código; después solo cambió el reporte:
+
+| Paso | Resultado |
+|---|---|
+| `cargo fmt --all --check` | limpio |
+| `cargo clippy --all-targets -- -D warnings` | 0 errores, 0 avisos |
+| ídem con `--features lithemux-app/webview-spike` | 0 errores, 0 avisos |
+| `cargo test` | 849 pasan, 0 fallan (eran 834) |
+| ídem con `--features lithemux-app/webview-spike` | 853 pasan, 0 fallan (eran 838) |
+| `cargo build --release` | compila; sin WebKit en `otool -L` |
+| `cargo deny check` | advisories, bans, licenses y sources ok |
+| `scripts/lint-findings` | 11 reglas, 807 archivos, sin hallazgos |
+| `unsafe` | solo `detached.rs` y `crates/webview-spike/src/configuration.rs`, como antes |
+| `unwrap`/`expect` en código nuevo de producción | ninguno |
+| Tamaños | ningún archivo en stage de `src/` con más de 300 líneas (`window.rs` pasaba de 300: la función de los menús se fue a `menus.rs`) |
+| `.githooks/pre-commit` | pasa sobre el stage |
+
+### Desviaciones y riesgos
+
+- **Acento de `sand`:** `#a65a17` en lugar de `#b5651d`, por el contraste del texto blanco (D-72).
+- **ANSI sin ajustar:** compartidos por modo, sobre 3:1 en todos los fondos; con `sand` y `mist` el mínimo baja de 4,2 (`paper`) a 3,9.
+- **El destello al abrir** no se puede probar sin la app: Bloque 3G, paso 4.
+- **Al unir `feat/dictado`** chocarán en `docs/decisiones.md`, `F3-reporte.md`, `F3-prueba-manual.md`, `menus.rs` (allí la entrada «Dictar» y `bindings()`; aquí la función de los menús y `set_menus` con `Preferences`) y los `.toml`. Los números D-71 y D-72 no se pisan.
+
+### Lo que necesita a Jhon y a la planificadora
+
+- **Pasos 1 a 5 del Bloque 3G** de `F3-prueba-manual.md`.
+
+## Ronda de correcciones del bloque 3G
+
+*2026-12-02. Tras la auditoría independiente: nada bloqueante. La planificadora comprobó con el `.app` que las 7 paletas salen bien al arrancar. D-72 actualizada. Regla nueva: H-012. Sin commit: todo queda en stage.*
+
+### Correcciones
+
+| # | Qué | Cómo |
+|---|---|---|
+| 1 | Hover de «Abrir»/«Reanudar» (importante) | Texto `on_accent` sobre el fondo de acento. No había otro caso. H-012 marca un `hover` que solo pone el fondo en `accent`, con el divisor del split como excepción |
+| 2 | `working` contra `accent` en `forest` (importante) | `working` pasa a `#9ccc65`. Test de CIEDE2000 ≥ 15 entre `attention`, `working`, `accent` y `danger` en toda paleta, con la fórmula comprobada con los pares de referencia de Sharma |
+| 3 | `ember` y `sand` | `danger` de `ember` a `#ff6b7a`; `attention` de `sand` a `#665000` |
+| 4 | Frontera | Los 16 ANSI pasan a `theme` (`TerminalColors.ansi`, `theme/ansi.rs`); `terminal_view/palette.rs` solo lee. Las pruebas de contraste se mudaron a `theme/test`, con `color_math.rs` y la `every_appearance` de producción. `mod test` vuelve a ser privado |
+| 5 | Entradas muertas | Una sola acción, `UseColors(Appearance)`, con un manejador; el menú sale de `every_appearance`. Las filas de Ajustes, también. El mensaje de error de `config` se arma desde `ALL` |
+| 6 | Tests | Sin «los ANSI son los del modo»; ahora cada paleta tiene sus 16 ANSI legibles. Grafito y Papel se comparan enteros contra literales tomados de `HEAD`. La prueba de integración compara con el fondo de cada paleta, de hoy o del plan, y no con sí misma |
+| 7 | Legibilidad | ANSI de `sand` y `mist` con amarillo `#7f6200` y cian `#237479` (≥ 4,6). Selección de `sand` a `#e6c79a` y de `mist` a `#b3cdee` (≥ 1,5 sobre el fondo, test nuevo) |
+| 9 | Línea larga | El comentario de `config_policy.rs` se partió |
+
+**No hecho:**
+- **8 (opcional).** Construir `Live` exige un contexto de gpui, y el proyecto no tiene su arnés (D-70).
+- **El `match` exhaustivo opcional.** Ya lo cubren el `match` de `scheme_of` y de las etiquetas de Ajustes, más el test de que `every_appearance` lista todo `ALL`.
+
+### Pruebas que vi fallar antes del arreglo
+
+- **Con los valores que señaló la auditoría** (puestos a propósito y restaurados después):
+  - la de colores de estado («working and accent differ by 5.0»);
+  - la de selección («Sand: selection 1.32»);
+  - la de ANSI de las claras nuevas («Sand: ansi 3 is 4.0»);
+  - la de Grafito entero, cambiando un solo campo.
+- **H-012:** marca la línea de `HEAD` de `pane_view.rs` y no marca su ejemplo bueno.
+- **No las vi fallar:** la referencia de CIEDE2000, el mensaje de error armado desde `ALL` y «cada paleta del ajuste está en la lista». Las escribí con su código.
+
+### Checklist de cierre
+
+Corrida después del último cambio de código; después solo cambió el reporte:
+
+| Paso | Resultado |
+|---|---|
+| `cargo fmt --all --check` | limpio |
+| `cargo clippy --all-targets -- -D warnings` | 0 errores, 0 avisos |
+| ídem con `--features lithemux-app/webview-spike` | 0 errores, 0 avisos |
+| `cargo test` | 854 pasan, 0 fallan |
+| ídem con `--features lithemux-app/webview-spike` | 858 pasan, 0 fallan |
+| `cargo build --release` | compila; sin WebKit en `otool -L` |
+| `cargo deny check` | advisories, bans, licenses y sources ok |
+| `scripts/lint-findings` | 12 reglas, 815 archivos, sin hallazgos |
+| `unsafe` | solo `detached.rs` y `crates/webview-spike/src/configuration.rs` |
+| `unwrap`/`expect` en código nuevo de producción | ninguno |
+| Tamaños | ningún archivo en stage de `src/` con más de 300 líneas |
+| `.githooks/pre-commit` | pasa sobre el stage |
+
+### Lo que necesita a Jhon y a la planificadora
+
+- **Paso 6 del Bloque 3G,** nuevo: el hover sobre el acento, los puntos de estado en Bosque y Brasa, y la selección y los ANSI en Arena y Bruma.

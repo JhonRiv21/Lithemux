@@ -591,6 +591,32 @@ Criterio 4 de la Fase 2 (reiniciar el Mac): **cerrado el 2-dic-2026 por simulaci
      La planificadora ya armó uno a mano el 2-dic-2026 y está instalado; el script lo reemplaza. `README` bilingüe con cómo instalar.
   2. **Pid reciclado al arrancar.** Antes de dar una sesión por ajena, comprobar que el proceso de ese pid sea de verdad un `claude` de esa conversación, con el mismo lector de líneas de comando que usa «abierta en otro lado». Si es otro proceso, la sesión se hiberna como las demás. Pruebas desde la especificación: pid vivo de otro programa, pid de un `claude` de otra conversación y pid del `claude` correcto.
   3. **Guía de pruebas:** en `F3-prueba-manual.md`, paso 2 del 3D, cambiar «3 s» por «unos 10 s».
+- **3G Variantes de color** (pedido de Jhon, 2-dic-2026; va en `main`, después del micrófono de la §3F).
+  1. **Qué se guarda.** `theme` sigue siendo el modo: sistema, claro u oscuro. Se agregan dos ajustes, `dark_colors` y `light_colors`, que eligen la paleta de cada modo; con «sistema», macOS decide el modo y la app usa la paleta elegida para ese modo. Los valores por defecto son las paletas de hoy, así que a quien no toque nada no le cambia nada.
+  2. **Paletas** (nombres internos en inglés; etiquetas en `locales/*.toml`):
+     - oscuras:
+       - `graphite`: la actual;
+       - `midnight`: añil, como el icono, con fondo ~`#14162a` y acento ~`#7aa2ff`;
+       - `forest`: verde azulado, con fondo ~`#121a17` y acento ~`#4fb38a`;
+       - `ember`: cálida, con fondo ~`#1a1514` y acento ~`#e0875a`;
+     - claras:
+       - `paper`: la actual;
+       - `sand`: cálida, con fondo ~`#fbf7ef` y acento ~`#b5651d`;
+       - `mist`: fría, con fondo ~`#f4f7fb` y acento ~`#2f6fb3`.
+
+     Cada paleta trae su versión de la `Palette` de la interfaz y los colores por defecto de la terminal: fondo, texto, cursor y selección. Los 16 ANSI pueden quedarse compartidos por modo, ajustados si no se leen bien sobre el nuevo fondo.
+  3. **Dónde se elige:**
+     - «Visualización → Tema»: los tres modos, una línea separadora y los submenús «Colores oscuros» y «Colores claros», cada opción marcada como ya se hace con el modo;
+     - una fila por modo en Ajustes;
+     - `lithemux config set dark_colors midnight`.
+
+     Todo se aplica en vivo, sin reiniciar, también en las terminales abiertas.
+  4. **Que la elección se respete al arrancar.** La paleta guardada se aplica antes del primer cuadro: si el tema es oscuro, la ventana no aparece blanca ni un instante. Se prueba cerrando y abriendo la app con cada modo.
+  5. **Pruebas desde la especificación:**
+     - resolver modo y paleta es una política pura: los tres modos por los dos estados de macOS y por cada paleta;
+     - un valor desconocido en la BD cae a la paleta por defecto sin error;
+     - el contraste de `text` y de `text_faint` contra `window`, `sidebar` y `surface` llega como mínimo a 4,5:1 en todas las paletas, comprobado por un test que recorre la lista, para que una paleta nueva no pueda saltárselo;
+     - el menú marca la paleta guardada.
 - **Navegador completo:** se planifica como bloque aparte después del 3E, y Jhon decide ahí si el `unsafe` se queda. Debe cubrir lo que dejaron las pruebas del spike:
   - desde la pestaña del navegador, cmd+N hacia la pestaña que está elegida debajo no hace nada;
   - la etiqueta del botón ◎ se dibuja detrás de la página;
