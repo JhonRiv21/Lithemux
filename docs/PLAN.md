@@ -617,11 +617,53 @@ Criterio 4 de la Fase 2 (reiniciar el Mac): **cerrado el 2-dic-2026 por simulaci
      - un valor desconocido en la BD cae a la paleta por defecto sin error;
      - el contraste de `text` y de `text_faint` contra `window`, `sidebar` y `surface` llega como mínimo a 4,5:1 en todas las paletas, comprobado por un test que recorre la lista, para que una paleta nueva no pueda saltárselo;
      - el menú marca la paleta guardada.
-- **Navegador completo:** se planifica como bloque aparte después del 3E, y Jhon decide ahí si el `unsafe` se queda. Debe cubrir lo que dejaron las pruebas del spike:
-  - desde la pestaña del navegador, cmd+N hacia la pestaña que está elegida debajo no hace nada;
-  - la etiqueta del botón ◎ se dibuja detrás de la página;
-  - verificar a mano que cmd+a selecciona dentro de la página;
-  - la escala con varias pantallas no se probó.
+- **3H Navegador completo** (planificado el 2-dic-2026; va después del 3E y de unir el micrófono). El spike fue GO (D-66). Este bloque lo vuelve una pestaña de verdad.
+  - **Decisiones de Jhon antes de empezar.** Mi recomendación va primero:
+    1. **El `unsafe` de `configuration.rs` se queda.** Es lo que apaga el aviso de sitios fraudulentos; sin él, WebKit consulta a Apple al navegar y se rompe el principio de cero red propia. Sigue limitado a ese archivo por H-002.
+    2. **Lo que guarda la página sigue en memoria** (D-65): cookies y sesiones se pierden al cerrar. Lo que se abre es local y efímero. Si Jhon quiere recordar inicios de sesión, la alternativa es `dataStoreForIdentifier`, que guarda en `~/Library/WebKit` fuera de nuestro `LITHEMUX_HOME`.
+    3. **Los procesos de WebKit terminan al cerrar la última página.** Hoy siguen vivos hasta que sale la app, unos cientos de MB.
+  - **De spike a producto:**
+    - el crate pasa a llamarse `crates/webview` y el módulo de la app `browser/`;
+    - el feature desaparece y el navegador entra en el release;
+    - se separan vista, estado, acciones y temporizadores, que hoy se mezclan en `pane_browser.rs` (D-66);
+    - se devuelven a privado los campos y métodos de `Workspace` que el spike abrió;
+    - el test de lints y H-002 siguen cubriendo el crate.
+  - **La pestaña:**
+    1. **Una pestaña más del panel:**
+       - vive en `pane.tabs` y en la disposición guardada, con su URL;
+       - se mueve, se reordena y se cierra como las de sesión, y la página no se recarga al moverla;
+       - cerrar la última pestaña de un panel funciona igual, tenga página o no;
+       - el título es el de la página, con la URL como respaldo.
+    2. **Barra de la página:**
+       - atrás, adelante y recargar (o detener mientras carga);
+       - campo de dirección con la URL;
+       - botón «abrir en el navegador del sistema».
+       - En el campo de dirección:
+         - `localhost:3000`, `:3000` o `127.0.0.1:8080` se completan a `http://`;
+         - un texto sin esquema ni punto se busca como `http://localhost/…`, no en un buscador: no hay buscador por defecto;
+         - solo `http`, `https` y `about:blank`; cualquier otro esquema se abre con el sistema o se rechaza con un aviso.
+    3. **Abrir:**
+       - `cmd+shift+B` y el botón ◎ abren una pestaña en blanco con el foco en la dirección;
+       - el clic en un puerto de la barra lateral (§2.2) abre `http://localhost:<puerto>` en una pestaña del panel de esa sesión, y cmd+clic lo abre en el navegador del sistema;
+       - los enlaces con `target=_blank` y `window.open` abren pestaña nueva en el mismo panel;
+       - las descargas no se manejan: se le pasan al navegador del sistema.
+    4. **Al arrancar:** las pestañas guardadas vuelven con su URL, pero la página carga solo cuando su pestaña se muestra por primera vez, así que abrir la app no levanta WebKit si no hay una página a la vista.
+    5. **Zoom de la página** con `cmd+=`, `cmd+-` y `cmd+0` mientras la página tiene el foco.
+  - **Lo que dejaron las pruebas del spike:**
+    - desde la pestaña del navegador, `cmd+N` hacia la pestaña de sesión que estaba elegida debajo no hace nada; debe mostrarla;
+    - los tooltips de gpui quedan detrás de la página: la página se oculta mientras hay uno encima, como con la paleta, o el tooltip se coloca fuera de su área;
+    - `set_bounds` redondea a puntos enteros: se compensa para que no quede una línea de 0,5 pt;
+    - `cmd+a` dentro de la página: verificarlo a mano;
+    - escala con dos pantallas: si Jhon tiene una segunda pantalla, se prueba; si no, queda anotado como no probado.
+  - **Criterios de cierre:**
+    1. todo lo anterior funciona;
+    2. **cero red propia:** `nettop` durante 2 min con `about:blank`, y con la app abierta sin páginas, no muestra conexiones de la app ni de WebKit;
+    3. sin rastro en disco: nada en `~/Library/WebKit`, `~/Library/Caches`, `~/Library/HTTPStorages` ni `~/Library/Containers` (con la decisión 2 como está);
+    4. latencia de tecleo y CPU en reposo como en la Fase 2, ahora con el navegador siempre compilado;
+    5. el `lithemux-app` de release enlaza WebKit, pero sin páginas abiertas no hay procesos `WebContent`;
+    6. textos en los dos idiomas.
+
+    Las pruebas de teclado y clics las hace la planificadora con Jhon.
 
 ## Fase 4 — Extensiones y Windows (se planifica en detalle al llegar)
 
