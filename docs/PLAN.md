@@ -597,6 +597,39 @@ Criterio 4 de la Fase 2 (reiniciar el Mac): **cerrado el 2-dic-2026 por simulaci
   - verificar a mano que cmd+a selecciona dentro de la página;
   - la escala con varias pantallas no se probó.
 
+- **3F Dictado dentro de la sesión** (pedido de Jhon, 2-dic-2026; rama `feat/dictado`, por si sale mal). Un botón de micrófono en la sesión: Jhon dicta y el texto aparece escrito.
+  - **Viabilidad.** La vista de la terminal ya es un cliente de texto nativo de macOS (`EntityInputHandler` en `terminal_view/ime.rs`, que gpui expone como `NSTextInputClient`). El dictado del sistema escribe por esa misma vía: el texto provisional llega como texto en composición (`setMarkedText`) y el definitivo como `insertText`, igual que un IME. Por eso es de esperar que el dictado de macOS ya funcione hoy, con la tecla del sistema y sin código nuevo.
+  - **Paso 0, antes de escribir código (Jhon, 1 min):**
+    1. activar Ajustes del Sistema → Teclado → Dictado;
+    2. abrir lithemux, poner el foco en una sesión y pulsar la tecla de dictado (🎤 o fn dos veces);
+    3. dictar una frase con tildes y ñ.
+
+    Si el texto llega a la sesión, lo único que falta es el botón (opción A). Si no llega, se averigua por qué antes de seguir, y la opción B pasa al frente.
+  - **Opción A, recomendada: botón que abre el dictado del sistema.**
+    - Un botón 🎤 en la barra de pestañas de cada panel, junto a `+`. Al pulsarlo, el foco pasa a la terminal de ese panel y se llama `[NSApp startDictation:nil]`. Funciona igual si el teclado estaba en la búsqueda de la barra lateral o en la paleta.
+    - Un atajo y una entrada de menú: «Edición → Dictar» (`fn fn` sigue siendo del sistema).
+    - El texto entra como si se tecleara. **Nunca se manda Enter** por su cuenta: Jhon revisa y envía.
+    - El texto provisional se ve en la superposición de composición que ya existe y no llega al pty hasta que el sistema lo da por definitivo. Hay que verificarlo con Claude Code abierto, porque es lo que evita que lleguen frases a medias.
+    - **El `unsafe`:** llamar a `startDictation:` exige un envío de mensaje de Objective-C. Va en un crate pequeño, `crates/macos-dictation`, con `unsafe_code = "deny"` y un único `#[allow(unsafe_code)]` en una función, igual que el spike del navegador (D-64). La regla `H-002` se amplía a ese archivo. Usa `objc2` y `objc2-app-kit`, que ya están en `Cargo.lock` y pasan `cargo-deny`. **Jhon decide si acepta ese `unsafe`**; sin él, queda solo la tecla del sistema.
+    - **Privacidad:** lithemux no abre conexiones; el dictado es de macOS. En Apple Silicon, el español se reconoce en el equipo. Si «Mejorar Siri y Dictado» está apagado, Apple no guarda nada. Va como decisión documentada en `docs/decisiones.md`.
+  - **Opción B, solo si A no sirve: transcripción local con whisper.cpp.**
+    - Grabar con `AVAudioEngine`, transcribir con un modelo local y escribir el resultado en la sesión.
+    - Es completamente fuera de línea, pero pesa más:
+      - un modelo de 150 a 550 MB;
+      - no hay texto en vivo, solo al terminar de hablar, con 1 a 3 s de espera;
+      - pide permiso de micrófono con `NSMicrophoneUsageDescription`, así que necesita el `.app` del 3E;
+      - suma dependencias nuevas que deben pasar `cargo-deny`.
+  - **Criterios de cierre (opción A):**
+    1. lo dictado llega a la sesión con foco, con tildes, ñ y puntuación;
+    2. el botón funciona aunque el teclado estuviera en otro sitio, y el texto cae en el panel del botón;
+    3. nunca se envía Enter solo;
+    4. con Claude Code abierto, el texto provisional no llega a Claude;
+    5. la app no abre conexiones (`nettop` mientras se dicta);
+    6. la latencia de tecleo y la CPU en reposo no cambian, medidas como en la Fase 2;
+    7. textos de la interfaz en `locales/en.toml` y `locales/es.toml`.
+
+    Las pruebas de dictado con voz las hace Jhon. Las pruebas automáticas cubren lo que no necesita voz: el foco va al panel correcto y el menú y el botón disparan la misma acción.
+
 ## Fase 4 — Extensiones y Windows (se planifica en detalle al llegar)
 
 - Perfiles genéricos definidos por configuración (comando, args, si soporta resume, adaptador de hooks): Codex, modelos locales (Ollama) y comandos propios.
