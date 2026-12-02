@@ -2,9 +2,13 @@
 //! File, Edit, View, Window and Help. Every entry is an action that the
 //! keyboard can ask for too.
 
-use gpui::{App, KeyBinding, Menu, MenuItem, OsAction, actions};
-use lithemux_core::modules::settings::ThemeChoice;
+use std::cell::Cell;
+use std::rc::Rc;
 
+use gpui::{App, Entity, KeyBinding, Menu, MenuItem, OsAction, actions};
+use lithemux_core::modules::settings::Preferences;
+
+use super::live::Live;
 use super::session_keys::{FindSession, GoToSession, NextSession, PreviousSession, SessionMenu};
 use super::theme_menu::theme_submenu;
 use crate::edit_actions::{Copy, Paste};
@@ -40,9 +44,9 @@ pub fn bind_keys(cx: &mut App) {
     cx.bind_keys(bindings());
 }
 
-/// Sets the menus, in the language of `texts`, with the theme in use
-/// checked. Called again when either changes.
-pub fn set_menus(cx: &mut App, texts: &Texts, theme: ThemeChoice) {
+/// Sets the menus, in the language of `texts`, with the theme and the
+/// colors in use checked. Called again when any of them changes.
+pub fn set_menus(cx: &mut App, texts: &Texts, preferences: &Preferences) {
     let text = |key: &str| texts.get(&format!("menu_bar.{key}"));
     cx.set_menus(vec![
         // The first one is the app's own menu, whatever its name.
@@ -56,7 +60,7 @@ pub fn set_menus(cx: &mut App, texts: &Texts, theme: ThemeChoice) {
             MenuItem::action(text("close_pane"), ClosePane),
         ]),
         Menu::new(text("edit")).items(edit_items(&text)),
-        Menu::new(text("view")).items(view_items(&text, theme)),
+        Menu::new(text("view")).items(view_items(&text, preferences)),
         Menu::new(text("window")).items(vec![
             MenuItem::action(text("minimize"), Minimize),
             MenuItem::action(text("zoom"), Zoom),
@@ -87,9 +91,9 @@ pub(crate) fn edit_items(text: &dyn Fn(&str) -> String) -> Vec<MenuItem> {
     ]
 }
 
-fn view_items(text: &dyn Fn(&str) -> String, theme: ThemeChoice) -> Vec<MenuItem> {
+fn view_items(text: &dyn Fn(&str) -> String, preferences: &Preferences) -> Vec<MenuItem> {
     vec![
-        theme_submenu(text, theme),
+        theme_submenu(text, preferences),
         MenuItem::separator(),
         MenuItem::action(text("go_to_session"), GoToSession),
         MenuItem::action(text("find_session"), FindSession),
@@ -105,4 +109,32 @@ fn view_items(text: &dyn Fn(&str) -> String, theme: ThemeChoice) -> Vec<MenuItem
         MenuItem::action(text("next_pane"), NextPane),
         MenuItem::action(text("previous_pane"), PreviousPane),
     ]
+}
+
+/// The menus are set in the language of the interface, with the theme and
+/// the colors in use checked, and again whenever any of them changes.
+pub fn keep_the_menus_up_to_date(live: &Entity<Live>, cx: &mut App) {
+    let shown_with = |live: &Live| {
+        let preferences = live.preferences();
+        (
+            live.texts.language(),
+            preferences.theme,
+            preferences.dark_colors,
+            preferences.light_colors,
+        )
+    };
+    let shown = Cell::new(shown_with(live.read(cx)));
+    let set = |live: &Entity<Live>, cx: &mut App| {
+        let texts = Rc::clone(&live.read(cx).texts);
+        let preferences = live.read(cx).preferences().clone();
+        set_menus(cx, &texts, &preferences);
+    };
+    set(live, cx);
+    cx.observe(live, move |live, cx| {
+        let now = shown_with(live.read(cx));
+        if shown.replace(now) != now {
+            set(&live, cx);
+        }
+    })
+    .detach();
 }

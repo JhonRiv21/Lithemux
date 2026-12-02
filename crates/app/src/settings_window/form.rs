@@ -4,9 +4,12 @@
 use std::path::Path;
 
 use lithemux_core::modules::launch::{PathKind, claude_path_problem};
-use lithemux_core::modules::settings::{InterfaceLanguage, Preferences, SettingKey};
+use lithemux_core::modules::settings::{
+    Appearance, DarkColors, InterfaceLanguage, LightColors, Preferences, SettingKey,
+};
 
 use crate::i18n::{Message, claude_path_message};
+use crate::theme::every_appearance;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Choice {
@@ -67,6 +70,28 @@ const THEMES: [(&str, &str); 3] = [
     ("light", "settings.theme_light"),
     ("dark", "settings.theme_dark"),
 ];
+
+/// The palettes of each mode (PLAN §3G), from the settings' own lists: the
+/// `match` makes a new palette bring its text.
+fn colors_choices(dark: bool) -> Vec<(&'static str, &'static str)> {
+    let label = |palette: Appearance| match palette {
+        Appearance::Dark(DarkColors::Graphite) => "settings.colors_graphite",
+        Appearance::Dark(DarkColors::Midnight) => "settings.colors_midnight",
+        Appearance::Dark(DarkColors::Forest) => "settings.colors_forest",
+        Appearance::Dark(DarkColors::Ember) => "settings.colors_ember",
+        Appearance::Light(LightColors::Paper) => "settings.colors_paper",
+        Appearance::Light(LightColors::Sand) => "settings.colors_sand",
+        Appearance::Light(LightColors::Mist) => "settings.colors_mist",
+    };
+    let value = |palette: Appearance| match palette {
+        Appearance::Dark(dark) => dark.as_str(),
+        Appearance::Light(light) => light.as_str(),
+    };
+    every_appearance()
+        .filter(|palette| matches!(palette, Appearance::Dark(_)) == dark)
+        .map(|palette| (value(palette), label(palette)))
+        .collect()
+}
 const SWITCH: [(&str, &str); 2] = [("on", "settings.on"), ("off", "settings.off")];
 
 /// PLAN §2.6, in the order of the window. The texts of a setting are
@@ -88,6 +113,8 @@ pub fn rows() -> Vec<Row> {
         row(Language, &LANGUAGES),
         row(ContextLanguage, &CONTEXT_LANGUAGES),
         row(Theme, &THEMES),
+        row(SettingKey::DarkColors, &colors_choices(true)),
+        row(SettingKey::LightColors, &colors_choices(false)),
         row(FontFamily, &[]),
         row(FontSize, &[]),
         row(Scrollback, &[]),
@@ -113,6 +140,8 @@ fn texts_of(key: SettingKey) -> Option<(&'static str, &'static str)> {
             "settings.context_language_hint",
         ),
         SettingKey::Theme => ("settings.theme", "settings.theme_hint"),
+        SettingKey::DarkColors => ("settings.dark_colors", "settings.dark_colors_hint"),
+        SettingKey::LightColors => ("settings.light_colors", "settings.light_colors_hint"),
         SettingKey::FontFamily => ("settings.font_family", "settings.font_family_hint"),
         SettingKey::FontSize => ("settings.font_size", "settings.font_size_hint"),
         SettingKey::Scrollback => ("settings.scrollback", "settings.scrollback_hint"),
@@ -162,6 +191,8 @@ pub fn value_of(preferences: &Preferences, key: SettingKey) -> String {
         SettingKey::VersionCheckHours => preferences.version_check_hours.to_string(),
         SettingKey::LastClaudePath => String::new(),
         SettingKey::SidebarFilter => preferences.sidebar_filter.as_str().to_string(),
+        SettingKey::DarkColors => preferences.dark_colors.as_str().to_string(),
+        SettingKey::LightColors => preferences.light_colors.as_str().to_string(),
     }
 }
 

@@ -1,0 +1,1 @@
+\.hover\(\|[a-z_]+\| *[a-z_]+\.bg\(rgb\((theme::colors\(\)|colors)\.accent\)\)\)

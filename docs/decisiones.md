@@ -1393,3 +1393,55 @@ Borrar desde la barra lateral no cambia: pide confirmación, cierra el programa 
   - Lo cubre un test que marca un texto creciente y comprueba que solo el definitivo produce bytes.
 - **Privacidad.** lithemux no abre conexiones: el dictado es de macOS. En Apple Silicon el español se reconoce en el equipo, y con «Mejorar Siri y Dictado» apagado Apple no guarda nada. La guarda de dependencias sigue sin clientes HTTP.
 - **Posible entrada doble.** macOS puede añadir por su cuenta «Iniciar dictado…» al menú Edición, porque reconoce las acciones de copiar y pegar. Si aparece junto a «Dictar», hacen lo mismo. Jhon lo mira en la prueba a mano.
+
+## D-72 · Variantes de color por modo
+
+*2026-12-02, bloque 3G. El número D-71 es del dictado, en la rama `feat/dictado`.*
+
+- **Qué se guarda.**
+  - `theme` sigue siendo el modo.
+  - `dark_colors` (`graphite`, `midnight`, `forest`, `ember`) y `light_colors` (`paper`, `sand`, `mist`) eligen la paleta de cada modo.
+  - Por defecto, `graphite` y `paper`: las paletas de hoy, con sus mismos valores, que fija un test.
+  - Un valor desconocido en la base cae a la paleta por defecto sin error, como los demás ajustes.
+- **Dónde vive cada cosa.**
+  - **`core`, en `settings/domain`:**
+    - los tipos (`colors.rs`: `DarkColors`, `LightColors` y `Appearance`, que es el modo con su paleta);
+    - la política pura que los resuelve (`appearance_policy.rs`). Con «sistema», macOS decide el modo y se usa la paleta elegida para ese modo.
+  - **La app:**
+    - pone en uso una `Appearance` (`theme::use_appearance`, un `AtomicU8` en lugar del antiguo `AtomicBool`);
+    - toma de ella la paleta de la interfaz y los colores de la terminal (`theme::scheme_of`). Los datos van en `theme/dark_schemes.rs` y `theme/light_schemes.rs`.
+- **La terminal.**
+  - Cada paleta trae fondo, texto, cursor, selección y sus 16 ANSI (`TerminalColors`). El fondo es el mismo que el de la ventana.
+  - **`theme` es dueño de todos los colores** (ronda de correcciones): los juegos de ANSI viven en `theme/ansi.rs`, y `terminal_view/palette.rs` solo lee los de la paleta en uso.
+  - Hay tres juegos:
+    - `DARK_ANSI`, el de hoy, para las cuatro oscuras;
+    - `LIGHT_ANSI`, el de hoy, para `paper`;
+    - `CLEAR_LIGHT_ANSI` para `sand` y `mist`: el amarillo (3 y 11) pasa a `#7f6200` y el cian (6 y 14) a `#237479`.
+  - Los tests piden 3:1 a los seis colores y sus versiones brillantes sobre cada fondo, y 4,5:1 en las claras nuevas. `paper` y `graphite` no cambian: el amarillo de `paper` sigue en 4,2.
+  - **Selección.** La de `sand` pasó a `#e6c79a` y la de `mist` a `#b3cdee`, porque con 1,32:1 y 1,40:1 sobre su fondo apenas se veían. Un test exige 1,5:1, y la de `paper` está en 1,58.
+- **Colores.**
+  - Los fondos y acentos son los del plan.
+  - `sand` lleva el acento un poco más oscuro (`#a65a17` en lugar de `#b5651d`), porque el blanco sobre `#b5651d` da 4,3:1.
+  - **Los colores de estado se distinguen** (auditoría). Los puntos de las tarjetas usan `attention`, `working`, `accent` y `danger`, y un test exige entre cada par una diferencia CIEDE2000 de 15 o más. La fórmula está comprobada con los pares de referencia de Sharma, Wu y Dalal. Para llegar a esa diferencia se movieron tres colores, y los acentos del plan se quedaron:
+    - en `forest`, `working` pasa a `#9ccc65`, porque contra el acento daba 5,0;
+    - en `ember`, `danger` pasa a `#ff6b7a`, que contra el acento daba 12,4;
+    - en `sand`, `attention` pasa a `#665000`, que contra el acento daba 14,7.
+  - En las oscuras de acento claro (`midnight`, `forest`, `ember`), el texto sobre el acento es oscuro.
+  - Todas las paletas pasan los tests de contraste de la §2.6, ahora sobre la lista completa:
+    - cada color de texto sobre cada fondo llega a 4,5:1, y el texto sobre la ventana a 7:1;
+    - el texto sobre el acento y la insignia llega a 4,5:1;
+    - en la terminal, el texto sobre el fondo llega a 7:1, y sobre la selección y el cursor a 4,5:1.
+  - Esos tests recorren `DarkColors::ALL` y `LightColors::ALL` con `scheme_of`, cuyo `match` es exhaustivo: una paleta nueva no puede saltárselos.
+- **Dónde se elige:**
+  - **«Visualización → Tema»:** los tres modos, un separador y los submenús «Colores oscuros» y «Colores claros» (`app_shell/colors_menu.rs`). Cada entrada guarda con `Live::set_setting`, como Ajustes. El menú se rehace cuando cambia el idioma, el modo o una de las paletas.
+    - **Una sola acción** (ronda de correcciones): `UseColors(Appearance)`, con un solo manejador. Las entradas salen de `theme::every_appearance`, así que una paleta nueva tiene su entrada y su manejador sin tocar ninguna lista.
+  - **Ajustes:** una fila por modo, debajo del tema. Las opciones salen de la misma lista, y las etiquetas, de un `match` exhaustivo.
+  - **El mensaje de error** de `lithemux config` para una paleta que no existe se arma desde `ALL`.
+  - **La línea de órdenes:** `lithemux config set dark_colors midnight`.
+  - Un test de integración comprueba, contra una base real, que el menú y Ajustes ofrecen lo mismo y que cada entrada pinta con la paleta que nombra.
+- **En vivo y al arrancar.**
+  - El cambio se aplica como el del modo: `Live::reload` → `follow_the_settings` → `use_appearance`, y todo se repinta, también las terminales, que leen sus colores al dibujar.
+  - Al arrancar, `Live::new` lee los ajustes y pone la paleta en uso antes de abrir la ventana (`run.rs`), así que el primer cuadro ya sale con ella.
+  - Que la ventana nativa no se vea blanca un instante antes de ese cuadro no se puede probar sin abrir la app: va en la guía.
+- **Hover sobre el acento** (auditoría, importante). El botón «Abrir»/«Reanudar» pasaba al fondo de acento con el texto en `text`: 2:1 en las paletas de acento claro. Ahora usa `on_accent`. No había otro caso; el divisor del split se tiñe y no tiene texto. Regla nueva: H-012.
+- **Tests que cambiaron.** Los dos tests de modo de `theme_test` (`is_light_for`) pasaron a la política de `core`, que cubre los tres modos por los dos estados de macOS y por cada paleta. `is_light_for` y `use_light` ya no existen.

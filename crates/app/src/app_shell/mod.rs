@@ -3,6 +3,7 @@
 //! and `quit_signals` ends it in order.
 
 mod claude_update;
+mod colors_menu;
 mod dictation_flow;
 pub mod elsewhere;
 mod headless;

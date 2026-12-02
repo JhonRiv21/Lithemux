@@ -12,6 +12,10 @@ pub enum SettingKey {
     VersionCheckHours,
     /// What the sidebar shows: every session, the active ones or the rest.
     SidebarFilter,
+    /// The palette of the dark mode (PLAN §3G).
+    DarkColors,
+    /// The palette of the light mode (PLAN §3G).
+    LightColors,
     /// Written by the launcher, not by the user: the `claude` the
     /// interactive shell reported last.
     LastClaudePath,
@@ -31,6 +35,8 @@ impl SettingKey {
             SettingKey::Theme => "theme",
             SettingKey::VersionCheckHours => "version_check_hours",
             SettingKey::SidebarFilter => "sidebar_filter",
+            SettingKey::DarkColors => "dark_colors",
+            SettingKey::LightColors => "light_colors",
             SettingKey::LastClaudePath => "last_claude_path",
         }
     }

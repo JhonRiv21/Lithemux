@@ -151,3 +151,28 @@ fn a_claude_path_that_runs_or_is_unset_has_no_warning() {
     assert!(warning_of(&Preferences::default(), SettingKey::ClaudePath, runs).is_none());
     assert!(warning_of(&set, SettingKey::Theme, |_| PathKind::Missing).is_none());
 }
+
+// PLAN §3G, 3: «una fila por modo en Ajustes», with the palettes of the
+// plan, in their order; with nothing set, today's palettes.
+#[test]
+fn each_mode_has_a_row_with_its_palettes() {
+    let values = |key: SettingKey| -> Vec<&'static str> {
+        let row = rows()
+            .into_iter()
+            .filter(|row| row.key == key)
+            .collect::<Vec<_>>();
+        assert_eq!(row.len(), 1, "{key:?}");
+        match &row[0].input {
+            Input::Choices(choices) => choices.iter().map(|choice| choice.value).collect(),
+            Input::Text => Vec::new(),
+        }
+    };
+    assert_eq!(
+        values(SettingKey::DarkColors),
+        ["graphite", "midnight", "forest", "ember"]
+    );
+    assert_eq!(values(SettingKey::LightColors), ["paper", "sand", "mist"]);
+    let defaults = Preferences::default();
+    assert_eq!(value_of(&defaults, SettingKey::DarkColors), "graphite");
+    assert_eq!(value_of(&defaults, SettingKey::LightColors), "paper");
+}
