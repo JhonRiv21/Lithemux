@@ -93,3 +93,42 @@ fn a_dead_key_after_plain_text_erases_nothing_that_was_sent() {
 
     assert_eq!(composition.commit(Some(1..2), "á"), "á".as_bytes());
 }
+
+// PLAN §3F: the dictation of macOS writes as an IME does. What it shows
+// while the person speaks is marked text, and none of it reaches the
+// program until the system gives the final text.
+#[test]
+fn provisional_dictation_reaches_the_program_only_once_final() {
+    let mut composition = Composition::default();
+    for heard in ["revisa", "revisa el", "revisa el diseño"] {
+        composition.mark(heard);
+        assert_eq!(composition.marked(), heard);
+    }
+    let sent = composition.commit(None, "Revisa el diseño, por favor.");
+    assert_eq!(sent, "Revisa el diseño, por favor.".as_bytes());
+}
+
+// PLAN §3F: «Nunca se manda Enter por su cuenta: Jhon revisa y envía.»
+// Saying «nueva línea» gives a line break, and in a shell or in Claude
+// Code that would send what is written.
+#[test]
+fn a_dictated_line_break_never_reaches_the_program_as_enter() {
+    let mut composition = Composition::default();
+    for text in [
+        "hola\n",
+        "hola\r",
+        "hola\r\nmundo",
+        "\u{2028}",
+        "uno\u{2029}dos",
+    ] {
+        let sent = composition.commit(None, text);
+        assert!(
+            !sent.iter().any(|byte| *byte == b'\n' || *byte == b'\r'),
+            "{text:?} -> {sent:?}"
+        );
+        assert!(!String::from_utf8_lossy(&sent).contains(['\u{2028}', '\u{2029}']));
+    }
+    assert_eq!(composition.commit(None, "hola\nmundo"), b"hola mundo");
+    // A tab would ask the shell to complete what is written.
+    assert_eq!(composition.commit(None, "ls\t"), b"ls ");
+}

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/core", "crates/cli", "crates/hook", "crates/app", "crates/webview-spike"]
+members = ["crates/core", "crates/cli", "crates/hook", "crates/app", "crates/webview-spike", "crates/macos-dictation"]
 
 [workspace.package]
 version = "0.1.0"
@@ -12,6 +12,7 @@ repository = "https://github.com/JhonRiv21/lithemux"
 [workspace.dependencies]
 lithemux-core = { path = "crates/core", version = "0.1.0" }
 lithemux-webview-spike = { path = "crates/webview-spike", version = "0.1.0" }
+lithemux-macos-dictation = { path = "crates/macos-dictation", version = "0.1.0" }
 alacritty_terminal = "0.26"
 anyhow = "1"
 assert_cmd = "2"
@@ -40,6 +41,8 @@ objc2 = "=0.6.5"
 raw-window-handle = "0.6"
 objc2-web-kit = { version = "=0.3.2", default-features = false, features = ["std", "objc2-app-kit", "WKWebViewConfiguration", "WKPreferences", "WKWebsiteDataStore"] }
 wry = { version = "=0.57.2", default-features = false }
+# PLAN §3F: the dictation of macOS. Both already come with gpui_macos.
+objc2-app-kit = { version = "=0.3.2", default-features = false, features = ["std", "NSApplication", "NSResponder"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

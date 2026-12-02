@@ -1339,3 +1339,57 @@ Borrar desde la barra lateral no cambia: pide confirmación, cierra el programa 
     - Ese feature cambia el árbol de dependencias: suma `proptest`, `postage` y otras, y enciende `x11` y `wayland`. Habría que revisarlo con `cargo-deny` y con la guarda de fuente única.
     - No lo intenté en este bloque; queda propuesto como trabajo aparte.
 - **El selector de Ajustes existía,** en la tercera fila, desde D-51. Lo que faltaba era encontrarlo, y para eso es el menú.
+
+## D-71 · Dictado: botón 🎤 que abre el dictado de macOS
+
+*2026-12-02, bloque 3F, opción A del plan. Rama `feat/dictado`.*
+
+- **Qué hace.**
+  - Cada panel tiene un botón 🎤 en su barra de pestañas, junto a «+».
+  - También están «Edición → Dictar» y el atajo **cmd+alt+M**.
+  - El botón pone el foco en su panel; el menú y el atajo usan el panel que ya tenía el foco. El teclado pasa a la terminal que se ve ahí y la app le pide a macOS que empiece a dictar.
+  - **Un solo camino** (ronda de correcciones):
+    - el botón, el menú y el atajo envían la misma acción, `Dictate { pane }`;
+    - el botón la despacha con su panel; el menú y el atajo, sin panel;
+    - la ventana principal la atiende: cierra la paleta y llama a `Workspace::dictate`;
+    - dónde cae el texto lo decide una sola función pura, `dictation_target`.
+- **El atajo: cmd+alt+M.**
+  - No lo usa la app. Va con letra, la misma tecla en cualquier distribución (D-38).
+  - No tiene contexto de teclado: funciona igual con el teclado en la búsqueda de la barra lateral o en la paleta, que se cierra primero.
+  - **Corregido:** Apple documenta ⌥⌘M como «minimizar todas las ventanas de la app». lithemux no tiene esa entrada, y como los menús son de gpui, macOS no la añade, así que el atajo queda libre aquí. Quien lo espere por costumbre minimizará en otras apps y aquí dictará. La planificadora puede cambiarlo.
+  - Un test impide que choque con cualquier atajo de la app: área de trabajo, sesiones, barra de menús, copiar y pegar.
+  - El texto del botón ya no lleva el atajo escrito; el menú lo muestra a su lado.
+- **Cuándo no se dicta,** con avisos distintos:
+  - un panel sin pestañas: «Abre una sesión en este panel para dictar en ella»;
+  - una sesión cuyo programa no corre aquí (arrancando, terminada, fallida, abierta en otro lado): «Esta sesión no está corriendo»;
+  - el botón de un panel que ya no existe: nada, ni aviso ni cambio de foco.
+- **Con el spike,** si el panel mostraba una página, vuelve a la terminal antes de dictar: el plan dice que el foco va «a la terminal de ese panel». Solo cuando hay dónde dictar; antes también lo hacía sin destino.
+- **La barra de botones del panel no se recorta** (hallazgo de la planificadora en el `.app`). Con dos pestañas solo se veía «+». Ahora los botones nunca ceden su sitio: las pestañas se estrechan y después se desplazan. Esto reemplaza el punto de D-47 «en un panel estrecho mandan las pestañas». El 🎤 va justo después del «+».
+- **El `unsafe`, en `crates/macos-dictation`.**
+  - Es un crate nuevo con `unsafe_code = "deny"` y un solo `#[allow(unsafe_code)]`, en la función `start_dictation` de `src/start.rs`, como el spike del navegador (D-64).
+  - H-002 se amplió con esa ruta exacta, y la guarda de los lints del manifiesto revisa ahora también este crate.
+  - **No hay dependencias nuevas:** `objc2` 0.6.5 y `objc2-app-kit` 0.3.2 ya llegaban con `gpui_macos`. `Cargo.lock` solo suma el crate propio.
+  - **Jhon decide si acepta este `unsafe`.** Sin él, se borran el crate, el botón, el menú y la ampliación de H-002, y queda la tecla de dictado del sistema.
+- **Cómo se llama al dictado.**
+  - El plan decía `[NSApp startDictation:nil]`. `startDictation:` no figura en la API pública de `NSApplication`: es la acción de la entrada «Iniciar dictado…» que macOS añade a los menús Edición.
+  - Por eso se envía como lo hace esa entrada: `sendAction:to:from:` sin destino, por la cadena de respuesta. Sube desde la vista con el teclado hasta la aplicación.
+  - Ese envío dice si alguien atendió la acción. Si nadie la atiende, no hay excepción de «método desconocido», y el panel muestra «macOS no inició el dictado. Actívalo en Ajustes del Sistema → Teclado → Dictado».
+  - Se llama dos cuadros después de mover el foco, para que la terminal ya esté dibujada como cliente de texto cuando el sistema la busque.
+  - **Fuera de todo préstamo de gpui** (auditoría, importante).
+    - Al principio se llamaba dentro de `on_next_frame`, con el `App` de gpui prestado. AppKit puede llamar de vuelta a la vista en ese momento (`selectedRange`, `firstRect`), y gpui respondería sin datos.
+    - Con el dictado apagado, la alerta de macOS abre su propio bucle de eventos, y un evento dentro de él podía reventar con «RefCell already borrowed».
+    - Ahora va en una tarea aparte (`spawn_in`), que corre desde el bucle principal sin préstamos, como hace gpui con llamadas parecidas en su código de macOS.
+- **Nunca se envía Enter.**
+  - Nada del dictado escribe en el programa: el texto entra por el cliente de texto de la terminal (`ime.rs`), como lo tecleado.
+  - Dictar «nueva línea» da un salto de línea dentro del texto, y en un shell o en Claude Code eso enviaría lo escrito. Por eso `Composition::commit` cambia todo salto de línea que llegue como texto (`\n`, `\r`, U+2028…) por un espacio. Es uno por uno, para que los desplazamientos UTF-16 del sistema sigan valiendo.
+  - **El tabulador también** se vuelve espacio. En un shell completa lo escrito, y en Claude Code tiene su propio efecto. Es una tecla con efecto, no texto, y ningún IME la entrega.
+  - Solo la tecla Return, que no pasa por ahí, envía. Ningún IME ni el menú de acentos entrega saltos de línea, y pegar va por `paste.rs`.
+- **El texto provisional no llega al programa.** Verificado en `ime.rs`:
+  - `replace_and_mark_text_in_range` (`setMarkedText`) solo guarda el texto en composición y no envía nada;
+  - lo único que escribe en el pty es `replace_text_in_range` (`insertText`), con el texto definitivo;
+  - `unmark_text` descarta lo provisional sin enviarlo. Si macOS terminara un dictado con `unmarkText` en vez de `insertText`, la frase se perdería, pero no llegaría a medias. Jhon lo comprueba con la voz.
+  - **Al perder el foco,** la terminal descarta lo que estaba componiendo.
+  - **Límite que queda.** Hay una sola vista nativa por ventana, que es el único cliente de texto que ve macOS. Si el foco cambia por programa a media frase, el `insertText` final de esa frase cae en lo que tenga el foco después. Pasa al seguir una sesión (`follow_the_sessions` → `focus_what_is_shown`) o al cerrar la sesión desde la CLI. lithemux no puede pedirle a macOS que cancele un dictado en curso. El paso nuevo de la guía lo mide.
+  - Lo cubre un test que marca un texto creciente y comprueba que solo el definitivo produce bytes.
+- **Privacidad.** lithemux no abre conexiones: el dictado es de macOS. En Apple Silicon el español se reconoce en el equipo, y con «Mejorar Siri y Dictado» apagado Apple no guarda nada. La guarda de dependencias sigue sin clientes HTTP.
+- **Posible entrada doble.** macOS puede añadir por su cuenta «Iniciar dictado…» al menú Edición, porque reconoce las acciones de copiar y pegar. Si aparece junto a «Dictar», hacen lo mismo. Jhon lo mira en la prueba a mano.

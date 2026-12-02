@@ -871,3 +871,136 @@ Corrida después del último cambio de código; después solo cambiaron document
 
 - **Paso 6 del Bloque 3D** de `F3-prueba-manual.md`, nuevo: plegado, Enter, atajos en la búsqueda, cmd+f con algo abierto, recorrer con «Inactivas», desplazamiento, espacios y spike.
 - Lo que tiene vista (5, 7 y 8, y el clic del 1) está cubierto por funciones puras donde se pudo. Lo demás solo se ve con la app.
+
+## Bloque 3F · Dictado dentro de la sesión
+
+*2026-12-02. Opción A de la §3F, en la rama `feat/dictado` (worktree `~/Personal/lithemux-dictado`). Decisión: D-71. Sin reglas H nuevas; H-002 se amplió con una excepción aprobada. Sin commit: todo queda en stage.*
+
+### Qué se hizo
+
+| Parte | Dónde |
+|---|---|
+| Botón 🎤 en la barra de cada panel, junto a «+» | `workspace/pane_view.rs` |
+| «Edición → Dictar» y cmd+alt+M, sin contexto de teclado (sirven desde la búsqueda y desde la paleta, que se cierra) | `app_shell/menus.rs`, `app_shell/dictation_flow.rs`, `workspace/dictation.rs` |
+| Dónde cae el texto: el panel del botón, o el que tiene el foco si se pidió desde el menú; nada si no hay una sesión con su programa corriendo | `workspace/dictation_policy.rs` (pura) |
+| El foco pasa a la terminal de ese panel y, dos cuadros después, se le pide el dictado a macOS | `Workspace::dictate` |
+| El único `unsafe` nuevo: `sendAction:to:from:` con `startDictation:` por la cadena de respuesta | `crates/macos-dictation/src/start.rs` (crate con `unsafe_code = "deny"`) |
+| Un salto de línea que llegue como texto se vuelve espacio: solo Return envía | `terminal_view/composition.rs` |
+| Textos | `locales/en.toml`, `locales/es.toml` |
+
+**Verificado en `ime.rs`:** el texto provisional (`setMarkedText` → `replace_and_mark_text_in_range`) solo se guarda en la composición. Al pty llega solo lo de `insertText` (`replace_text_in_range`). Detalle en D-71.
+
+### Pruebas
+
+- **`workspace/test/dictation_policy_test.rs`** (6), sobre la disposición real de `core`:
+  - el botón de un panel sin foco dicta en ese panel y le da el foco;
+  - el menú dicta en el panel con foco;
+  - el botón del panel con foco y el menú terminan en la misma sesión;
+  - un panel vacío toma el foco y no dicta;
+  - una sesión sin su programa no recibe dictado;
+  - el botón de un panel que ya no existe no cambia nada.
+- **`app_shell/test/dictation_menu_test.rs`** (4):
+  - «Edición» tiene una sola entrada de dictado, en los dos idiomas, y su acción es `Dictate`;
+  - cmd+alt+M dispara `Dictate`;
+  - no choca con un atajo del área de trabajo;
+  - los textos existen en los dos idiomas.
+- **`composition_test.rs`** (2 nuevas):
+  - el texto provisional que crece no envía nada, y el definitivo se envía una vez;
+  - ningún salto de línea (`\n`, `\r`, `\r\n`, U+2028, U+2029) llega como Enter.
+- **`single_source_guards.rs`:** la guarda de lints del manifiesto revisa también `macos-dictation`.
+
+**Las que vi fallar antes del código** (contra funciones vacías):
+- por aserción: 4 de la política, 2 del menú y el atajo, y la del salto de línea;
+- por un texto inexistente: la de los textos;
+- la guarda del manifiesto, porque el crate no existía.
+
+**No las vi fallar:**
+- la del texto provisional: verifica un comportamiento que ya existía;
+- «mismo resultado desde el botón y el menú», «panel que ya no existe» y «no choca con el área de trabajo»: pasaban contra las funciones vacías.
+
+**Lo que no cubre un test:** que el clic en el botón llame a `dictate` y que macOS dicte. El proyecto no tiene el arnés de gpui (D-70), y la voz la prueba Jhon (`F3-prueba-manual.md`, Bloque 3F).
+
+### Checklist de cierre
+
+Corrida después del último cambio de código; después solo cambiaron documentos:
+
+| Paso | Resultado |
+|---|---|
+| `cargo fmt --all --check` | limpio |
+| `cargo clippy --all-targets -- -D warnings` | 0 errores, 0 avisos |
+| ídem con `--features lithemux-app/webview-spike` | 0 errores, 0 avisos |
+| `cargo test` | 846 pasan, 0 fallan (eran 834) |
+| ídem con `--features lithemux-app/webview-spike` | 850 pasan, 0 fallan (eran 838) |
+| `cargo build --release` | compila; sin WebKit en `otool -L` |
+| `cargo deny check` | advisories, bans, licenses y sources ok |
+| `scripts/lint-findings` | 11 reglas, 808 archivos, sin hallazgos |
+| `unsafe` | `detached.rs`, `webview-spike/src/configuration.rs` y `macos-dictation/src/start.rs` (nuevo, D-71) |
+| `unwrap`/`expect` en código nuevo de producción | ninguno |
+| Tamaños | ningún archivo en stage de `src/` con más de 300 líneas |
+| `.githooks/pre-commit` | pasa sobre el stage |
+
+La primera corrida falló en la prueba de arquitectura: `lib.rs` del crate nuevo tenía código, y la regla pide que solo declare módulos. La función pasó a `start.rs`, y `lib.rs` quedó como el del spike.
+
+### Desviaciones y riesgos
+
+- **`[NSApp startDictation:nil]` se cambió por `sendAction:to:from:`** con la misma acción y sin destino. No es API pública de `NSApplication`, y así no hay excepción si nadie la atiende (D-71).
+- **El atajo cmd+alt+M lo elegí yo:** el plan no lo nombraba. La planificadora puede cambiarlo.
+- **Saltos de línea:** dictar «nueva línea» deja un espacio, no un salto. Es lo que exige «nunca se manda Enter».
+- **`unmarkText`:** si macOS terminara un dictado así y no con `insertText`, la frase se perdería, sin llegar a medias. Se ve en el paso 4.
+- **Puede haber dos entradas de dictado** en «Edición», si macOS añade la suya. Paso 7.
+- **El `unsafe` lo decide Jhon.** Sin él, se borran el crate, el botón, el menú y la ampliación de H-002.
+
+### Lo que necesita a Jhon y a la planificadora
+
+- **El `.app` desde el worktree:** lo arma la planificadora; yo no lo armé.
+- **Pasos 1 a 7 del Bloque 3F** de `F3-prueba-manual.md`, con voz.
+- **Decidir** el `unsafe` y el atajo.
+
+## Ronda de correcciones del bloque 3F
+
+*2026-12-02. Tras la auditoría independiente, que dio el bloque por apto para la prueba con voz, y el hallazgo de la planificadora en el `.app`. D-71 actualizada. Sin reglas H nuevas: nada llegó a un commit. Sin commit: todo queda en stage.*
+
+### Correcciones
+
+| # | Qué | Cómo |
+|---|---|---|
+| 1 | Reentrada (importante) | `start_dictation` corre en una tarea aparte (`spawn_in`), fuera de todo préstamo de gpui, dos cuadros después de mover el foco |
+| 2 | `choose` sin destino | El spike vuelve a la terminal solo si hay dónde dictar; el botón de un panel que ya no existe no hace nada ni avisa |
+| 3 | Composición al cambiar el foco | La terminal descarta lo que componía al perder el foco. El límite de la vista única queda en D-71 |
+| 4 | Aviso de sesión que no corre | `DictationTarget` distingue panel vacío, sesión que no corre y panel inexistente. Texto nuevo: «Esta sesión no está corriendo» |
+| 5 | Atajo | Se queda ⌥⌘M, con la frase de D-71 corregida. El test de choques junta las cuatro tablas (área de trabajo, sesiones, barra de menús, copiar/pegar). El texto del botón ya no lleva el atajo |
+| 6 | Un solo camino | `Dictate { pane }`: el botón la despacha con su panel; el menú y el atajo, sin él. La atiende la ventana principal. El test que pasaba con código vacío se reescribió |
+| 7 | Barra recortada | Los botones son `flex_none`; las pestañas se estrechan y se desplazan. El 🎤 va justo después del «+». Reemplaza un punto de D-47 |
+| 8 | Detalles | `menus` vuelve a ser privado. El tabulador también se vuelve espacio. La guía tiene la traza `LITHEMUX_IME_LOG` en los pasos 1 y 4 y dos pasos nuevos: cambiar de panel mientras se dicta y dictar con el dictado apagado |
+
+### Pruebas que vi fallar antes del arreglo
+
+- **Política** (`dictation_policy_test`, reescrita): 5 de 6 fallaron por aserción contra un esqueleto que siempre decía «panel inexistente». La sexta, la del panel cerrado, pasaba con ese esqueleto.
+- **Tabulador:** quité `'\t'` de `without_line_breaks` y falló la aserción de `"ls\t"`. Después lo restauré.
+- **No las vi fallar:**
+  - el choque de atajos con las cuatro tablas, la acción del menú `Dictate { pane: None }` y el texto nuevo: los escribí junto con su código;
+  - la tarea aparte, el descarte al perder el foco y la barra que no se recorta: no tienen test, porque no hay arnés de gpui. Van en la guía (pasos 2, 5 y 6).
+
+### Checklist de cierre
+
+Corrida después del último cambio de código; después solo cambió el reporte:
+
+| Paso | Resultado |
+|---|---|
+| `cargo fmt --all --check` | limpio |
+| `cargo clippy --all-targets -- -D warnings` | 0 errores, 0 avisos |
+| ídem con `--features lithemux-app/webview-spike` | 0 errores, 0 avisos |
+| `cargo test` | 847 pasan, 0 fallan |
+| ídem con `--features lithemux-app/webview-spike` | 851 pasan, 0 fallan |
+| `cargo build --release` | compila; sin WebKit en `otool -L` |
+| `cargo deny check` | advisories, bans, licenses y sources ok |
+| `scripts/lint-findings` | 11 reglas, 808 archivos, sin hallazgos |
+| `unsafe` | `detached.rs`, `webview-spike/src/configuration.rs` y `macos-dictation/src/start.rs` |
+| Tamaños | ningún archivo en stage de `src/` con más de 300 líneas |
+| `.githooks/pre-commit` | pasa sobre el stage |
+
+### Lo que necesita a Jhon y a la planificadora
+
+- **Rearmar el `.app`** desde el worktree.
+- **Pasos 1 a 9 del Bloque 3F,** con voz. Los nuevos son el 5 (cambiar de panel a media frase) y el 6 (dictado apagado), y la barra que no se recorta va en el 2.
+- **Decidir** el `unsafe` y si ⌥⌘M se queda.

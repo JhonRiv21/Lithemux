@@ -401,18 +401,23 @@ fn core_has_the_lints_of_the_workspace_except_for_unsafe_code() {
         manifest_table(&core_manifest, "lints.rust"),
         ["unsafe_code = \"deny\""]
     );
-    // D-64: the browser spike's crate has the same exception, for its one
-    // file of WebKit configuration.
-    let spike_manifest =
-        fs::read_to_string(workspace().join("crates/webview-spike/Cargo.toml")).unwrap();
-    assert_eq!(
-        manifest_table(&spike_manifest, "lints.clippy"),
-        manifest_table(&workspace_manifest, "workspace.lints.clippy")
-    );
-    assert_eq!(
-        manifest_table(&spike_manifest, "lints.rust"),
-        ["unsafe_code = \"deny\""]
-    );
+    // D-64 and D-71: the browser spike's crate has the same exception, for
+    // its one file of WebKit configuration, and so has the dictation's,
+    // for its one call to AppKit.
+    for excepted in ["webview-spike", "macos-dictation"] {
+        let manifest =
+            fs::read_to_string(workspace().join(format!("crates/{excepted}/Cargo.toml"))).unwrap();
+        assert_eq!(
+            manifest_table(&manifest, "lints.clippy"),
+            manifest_table(&workspace_manifest, "workspace.lints.clippy"),
+            "{excepted}"
+        );
+        assert_eq!(
+            manifest_table(&manifest, "lints.rust"),
+            ["unsafe_code = \"deny\""],
+            "{excepted}"
+        );
+    }
     for other in ["cli", "hook", "app"] {
         let manifest =
             fs::read_to_string(workspace().join(format!("crates/{other}/Cargo.toml"))).unwrap();

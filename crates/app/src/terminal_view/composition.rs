@@ -59,8 +59,8 @@ impl Composition {
             bytes.extend(std::iter::repeat_n(DEL, replaced));
         }
         self.marked.clear();
-        self.committed = text.to_string();
-        bytes.extend_from_slice(text.as_bytes());
+        self.committed = without_line_breaks(text);
+        bytes.extend_from_slice(self.committed.as_bytes());
         bytes
     }
 
@@ -80,6 +80,19 @@ impl Composition {
             })
             .count()
     }
+}
+
+/// Only the Return key sends what is written (PLAN §3F): a line break that
+/// arrives as text, as dictating «new line» gives, becomes a space. So does
+/// a tab, which a shell takes as completion. One for one, so the system's
+/// UTF-16 offsets still match.
+fn without_line_breaks(text: &str) -> String {
+    text.chars()
+        .map(|c| match c {
+            '\n' | '\r' | '\t' | '\u{0b}' | '\u{0c}' | '\u{85}' | '\u{2028}' | '\u{2029}' => ' ',
+            other => other,
+        })
+        .collect()
 }
 
 fn utf16_len(text: &str) -> usize {

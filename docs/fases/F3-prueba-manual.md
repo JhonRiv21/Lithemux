@@ -440,3 +440,77 @@ Con las categorías de prueba del principio.
 8. **Con el spike** (build del paso 3 del Bloque 3C): con una página abierta y enfocada, pulsa cmd+f. Lo que escribas va a la búsqueda de la barra, no a la página.
 
 - [ ] PASA  - [ ] FALLA
+
+## Bloque 3F
+
+Dictado dentro de la sesión (§3F, opción A; D-71). Rama `feat/dictado`, en el worktree `~/Personal/lithemux-dictado`. Los pasos son de Jhon y la planificadora: la ejecutora no abrió la app, no dictó y no envió teclas.
+
+**Antes de empezar:**
+
+1. Activa Ajustes del Sistema → Teclado → Dictado. Ahí mismo, mira si está apagado «Mejorar Siri y Dictado».
+2. Arma la app desde el worktree. La planificadora arma el `.app`.
+3. Para los pasos 1 y 4, abre la app con la traza del método de entrada, que guarda qué eventos llegan y sus largos, nunca el texto:
+
+```sh
+open --env LITHEMUX_IME_LOG=1 --stderr ~/Desktop/dictado-ime.log -a "lithemux Dictado"
+```
+
+4. Abre dos paneles (cmd+d): en uno una sesión de shell y en el otro una sesión de Claude Code.
+
+### 1. Lo dictado llega con tildes, ñ y puntuación
+
+- Pon el foco en el shell y pulsa el 🎤 de su barra de pestañas.
+- Dicta «el niño comió piña, ¿verdad?».
+- Debe aparecer tal cual en la línea del shell, **sin ejecutarse**.
+- Guarda `~/Desktop/dictado-ime.log`. Ahí se ve si el texto llegó como `replace_and_mark_text_in_range` y después `replace_text_in_range`.
+
+### 2. El botón lleva el texto a su panel
+
+- Deja el foco en el panel de la izquierda y pulsa el 🎤 del panel de la derecha. El texto cae a la derecha.
+- Pulsa cmd+f (búsqueda de la barra lateral) y luego el 🎤 de un panel: el texto cae en ese panel, no en la búsqueda.
+- Abre la paleta (cmd+p) y pulsa cmd+alt+M: la paleta se cierra y el texto cae en el panel que tenía el foco.
+- Repite con «Edición → Dictar».
+- **La barra no se corta:** con tres pestañas en un panel angosto, se ven los cinco botones (+ 🎤 ◫ ⊟ ◎). Las pestañas se estrechan y se desplazan.
+
+### 3. Nunca se envía Enter
+
+- En el shell, dicta «echo hola nueva línea echo chao».
+- No se ejecuta nada. Los saltos de línea quedan como espacios y solo Return envía.
+
+### 4. Con Claude Code, el texto provisional no llega
+
+- En el panel de Claude Code, pulsa el 🎤 y dicta despacio una frase larga.
+- Mientras hablas, el texto se ve subrayado en la superposición de composición. Claude no recibe nada hasta que el dictado termina, y entonces la frase llega entera, una vez.
+- Si al terminar la frase **no** llega, anótalo: es el caso de `unmarkText` de D-71.
+- Guarda la traza: si la frase no llegó, debe verse un `unmark_text` sin `replace_text_in_range` después.
+
+### 5. Cambiar de panel mientras se dicta
+
+- Pulsa el 🎤 del shell y, a media frase, cambia de panel con cmd+alt+→.
+- Lo provisional desaparece del shell sin enviarse.
+- Anota dónde cae el final de la frase: en el panel nuevo o en ninguno. Es el límite de D-71: una sola vista nativa por ventana.
+
+### 6. Con el dictado apagado en macOS
+
+- Apaga Ajustes del Sistema → Teclado → Dictado y pulsa el 🎤.
+- Anota qué pasa:
+  - macOS ofrece activarlo, en una alerta suya;
+  - o aparece «macOS no inició el dictado…».
+- Si sale la alerta, respóndela de las dos formas: la app sigue respondiendo y no se cierra.
+
+### 7. Sin red
+
+- Mientras dictas, mira `nettop -p $(pgrep -f lithemux-app)`: lithemux no abre conexiones. Las de macOS no salen a nombre de la app.
+
+### 8. Rendimiento
+
+- La latencia de tecleo y la CPU en reposo no cambian. Se miden como en la Fase 2.
+
+### 9. Casos de borde
+
+- El 🎤 de un panel vacío muestra «Abre una sesión en este panel para dictar en ella» y no abre el dictado.
+- El 🎤 de una sesión detenida o abierta en otro lado muestra «Esta sesión no está corriendo».
+- Mira el menú Edición: si macOS añadió su propio «Iniciar dictado…» además de «Dictar», anótalo. «Dictar» muestra ⌥⌘M a su lado.
+- En español y en inglés (Ajustes → Idioma), el botón dice «Dictar» / «Dictate» al pasar el puntero.
+
+- [ ] PASA  - [ ] FALLA

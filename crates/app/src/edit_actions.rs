@@ -5,9 +5,13 @@ use gpui::{App, KeyBinding, actions};
 
 actions!(edit, [Copy, Paste]);
 
-pub fn bind_keys(cx: &mut App) {
-    cx.bind_keys([
+pub fn bindings() -> Vec<KeyBinding> {
+    vec![
         KeyBinding::new("cmd-c", Copy, None),
         KeyBinding::new("cmd-v", Paste, None),
-    ]);
+    ]
+}
+
+pub fn bind_keys(cx: &mut App) {
+    cx.bind_keys(bindings());
 }

@@ -58,8 +58,11 @@ impl TerminalView {
             cx.on_focus(&focus_handle, window, |view, _, cx| {
                 view.report_focus(true, cx)
             }),
+            // There is one text input client per window: a composition left
+            // here would be finished in whatever has the focus next (D-71).
             cx.on_blur(&focus_handle, window, |view, _, cx| {
-                view.report_focus(false, cx)
+                view.composition.unmark();
+                view.report_focus(false, cx);
             }),
         ];
         Self {

@@ -9,6 +9,7 @@ use super::session_keys::{FindSession, GoToSession, NextSession, PreviousSession
 use super::theme_menu::theme_submenu;
 use crate::edit_actions::{Copy, Paste};
 use crate::i18n::Texts;
+use crate::workspace::dictation::Dictate;
 use crate::workspace::shortcuts::{
     ClosePane, CloseTab, NewTerminal, NextPane, NextTab, PreviousPane, PreviousTab, SplitDown,
     SplitRight,
@@ -27,12 +28,16 @@ actions!(
     ]
 );
 
-pub fn bind_keys(cx: &mut App) {
-    cx.bind_keys([
+pub fn bindings() -> Vec<KeyBinding> {
+    vec![
         KeyBinding::new("cmd-q", Quit, None),
         KeyBinding::new("cmd-,", OpenSettings, None),
         KeyBinding::new("cmd-m", Minimize, None),
-    ]);
+    ]
+}
+
+pub fn bind_keys(cx: &mut App) {
+    cx.bind_keys(bindings());
 }
 
 /// Sets the menus, in the language of `texts`, with the theme in use
@@ -50,10 +55,7 @@ pub fn set_menus(cx: &mut App, texts: &Texts, theme: ThemeChoice) {
             MenuItem::action(text("close_tab"), CloseTab),
             MenuItem::action(text("close_pane"), ClosePane),
         ]),
-        Menu::new(text("edit")).items(vec![
-            MenuItem::os_action(text("copy"), Copy, OsAction::Copy),
-            MenuItem::os_action(text("paste"), Paste, OsAction::Paste),
-        ]),
+        Menu::new(text("edit")).items(edit_items(&text)),
         Menu::new(text("view")).items(view_items(&text, theme)),
         Menu::new(text("window")).items(vec![
             MenuItem::action(text("minimize"), Minimize),
@@ -73,6 +75,15 @@ fn app_items(text: &dyn Fn(&str) -> String) -> Vec<MenuItem> {
         MenuItem::action(text("settings"), OpenSettings),
         MenuItem::separator(),
         MenuItem::action(text("quit"), Quit),
+    ]
+}
+
+pub(crate) fn edit_items(text: &dyn Fn(&str) -> String) -> Vec<MenuItem> {
+    vec![
+        MenuItem::os_action(text("copy"), Copy, OsAction::Copy),
+        MenuItem::os_action(text("paste"), Paste, OsAction::Paste),
+        MenuItem::separator(),
+        MenuItem::action(text("dictate"), Dictate::default()),
     ]
 }
 

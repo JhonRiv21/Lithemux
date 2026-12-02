@@ -10,4 +10,6 @@
 
 **Segunda excepción, solo del spike del 3C (D-64).** `crates/webview-spike/src/configuration.rs`, aprobada por la planificadora el 22-nov-2026 solo para el spike de la §3.7: arma la configuración de WebKit (`objc2-web-kit` 0.3 declara `unsafe` todos sus métodos) para apagar el aviso de sitios fraudulentos y guardar los datos de la página en memoria. El crate `webview-spike` tiene `unsafe_code = "deny"` y ese único archivo lo permite; `app`, `cli` y `hook` siguen en `forbid`. Si el spike es NO-GO, esta excepción se borra junto con el crate. Si es GO, mantenerla en la versión final lo decide Jhon al planificar la pestaña completa.
 
+**Tercera excepción, del dictado del 3F (D-71).** `crates/macos-dictation/src/start.rs`, por encargo de la planificadora del 2-dic-2026: un solo envío de la acción `startDictation:` por la cadena de respuesta de AppKit (`sendAction:to:from:`, `unsafe fn` en `objc2-app-kit`). El crate tiene `unsafe_code = "deny"` y solo esa función lo permite. Si Jhon no acepta este `unsafe`, la excepción se borra junto con el crate.
+
 **Cómo se arregla un hallazgo.** No usar `unsafe`. Si hiciera falta otra excepción, se decide con la planificadora y se documenta como decisión antes de tocar `exclude`.

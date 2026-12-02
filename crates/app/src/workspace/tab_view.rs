@@ -95,10 +95,10 @@ impl Workspace {
                 div()
                     .id(("tabs", pane_id as usize))
                     .flex()
-                    // In a narrow pane the tabs come first: the buttons
-                    // give up their room before a tab loses its name.
-                    .flex_auto()
-                    .min_w(px(MIN_TAB_WIDTH))
+                    // The buttons keep their room (PLAN §3F): the tabs
+                    // narrow, and then scroll.
+                    .flex_1()
+                    .min_w_0()
                     .h_full()
                     .overflow_x_scroll()
                     .children(tabs),

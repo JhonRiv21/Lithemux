@@ -5,6 +5,8 @@
 //! gpui; `split_view`, `pane_view`, `tab_view` and `tab_drag` paint it.
 
 mod changes;
+pub mod dictation;
+pub mod dictation_policy;
 mod lifecycle;
 mod pane_view;
 pub mod read_policy;
