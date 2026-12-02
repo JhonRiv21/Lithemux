@@ -111,3 +111,29 @@ fn claude_path_must_be_an_absolute_path() {
     assert!(checked_value(SettingKey::ClaudePath, "claude").is_err());
     assert!(checked_value(SettingKey::ClaudePath, "~/bin/claude").is_err());
 }
+
+// PLAN §3.8: the filter of the sidebar is a setting, so `lithemux config`
+// knows it too: all, active or inactive.
+#[test]
+fn the_sidebar_filter_accepts_all_active_or_inactive() {
+    assert_eq!(
+        configurable_key("sidebar_filter"),
+        Some(SettingKey::SidebarFilter)
+    );
+    for value in ["all", "active", "inactive"] {
+        assert_eq!(
+            checked_value(SettingKey::SidebarFilter, value),
+            Ok(value.to_string())
+        );
+    }
+    assert_eq!(
+        checked_value(SettingKey::SidebarFilter, " Active "),
+        Ok("active".to_string())
+    );
+    for value in ["", "live", "hibernated"] {
+        assert!(
+            checked_value(SettingKey::SidebarFilter, value).is_err(),
+            "{value:?}"
+        );
+    }
+}

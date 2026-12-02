@@ -728,3 +728,146 @@ Corrida después del último cambio:
 - **Pasos 2 y 5 del Bloque 3C** de `F3-prueba-manual.md`. El 2 se amplió con el aviso de Ajustes y el caso de la carpeta; el 5 es nuevo: ninguna página queda fuera de un panel.
 - **Pasos 3 y 4:** siguen igual (criterios 4 y 8).
 - **El checklist de `docs/PLAN.md`:** si debe nombrar la corrida con el feature, eso lo decide la planificadora.
+
+## Bloque 3D · Filtro de la barra lateral y tema a mano (§3.8)
+
+*2026-12-02. Decisiones D-69 y D-70. Sin hallazgos nuevos ni reglas H. Sin commit: todo queda en stage.*
+
+Antes de escribir la vista, le pregunté a la planificadora cinco cosas en las que la §3.8 no cuadraba del todo con el código:
+- dónde va la política;
+- qué recorre el teclado sin texto;
+- qué pasa con una categoría plegada;
+- qué cuentan los números;
+- qué compara el texto.
+
+Aceptó mis propuestas y precisó la de los números. Quedan en D-69.
+
+### Qué se hizo
+
+| Parte | Cómo |
+|---|---|
+| Filtro por estado | «Todas · Activas · Inactivas» arriba de la barra, cada una con su número. Se guarda en el ajuste `sidebar_filter`, que acepta también `lithemux config`. |
+| La coordinadora manda | En `core`, `session/domain/sidebar_filter_policy.rs`, pura: con coordinadora, la categoría entera va con el estado de ella; sin ella, sesión por sesión. Las categorías vacías se ocultan cuando hay filtro o texto. |
+| Activa | `Status::is_active`: vivo aquí o en otro lado. Incluye «open elsewhere» y una sesión que corre en otra terminal. |
+| Filtro de texto | Campo con cmd+f (y «Visualización → Buscar en la barra lateral»). Busca en título y slug con el plegado de la paleta. La coordinadora de una coincidencia va atenuada como cabecera. Esc vacía y devuelve el teclado. Una categoría plegada con coincidencias se abre mientras hay texto. |
+| Teclado | cmd+alt+↑/↓ recorre lo que la barra muestra y salta la coordinadora atenuada. |
+| Tema | «Visualización → Tema» con Sistema, Claro y Oscuro, marcado el que está en uso. Guarda por el mismo camino que Ajustes. El menú se rehace cuando cambia el tema o el idioma. |
+| Textos | `locales/en.toml` y `locales/es.toml`: secciones `sidebar`, `menu_bar` y `settings`. |
+
+### Pruebas
+
+Escritas desde la §3.8 y las respuestas de la planificadora, antes del código, salvo las dos del tema que se indican abajo:
+
+- **Política pura en `core`** (`sidebar_filter_policy_test.rs`, 14). Cubre:
+  - la coordinadora activa y la hibernada;
+  - la categoría sin coordinadora;
+  - «abierta en otro lado»;
+  - el texto con tildes y mayúsculas, y el slug sí pero la categoría no;
+  - la coordinadora atenuada;
+  - los dos filtros combinados;
+  - los números, y que Activas + Inactivas = Todas.
+- **Ajuste** (`preferences_test`, `config_policy_test`): se guarda, arranca en «Todas» y uno mal guardado vuelve a «Todas».
+- **App, sin gpui** (`sidebar/test/filter_test.rs`, 10, y `status_test`). Cubre:
+  - el árbol sin filtro queda igual;
+  - las categorías que se vacían;
+  - las fijadas;
+  - la cabecera atenuada;
+  - la categoría plegada que se abre;
+  - el orden del teclado;
+  - qué estados cuentan como activos.
+- **Tema:**
+  - el submenú marca el elegido y se dice en los dos idiomas (`theme_menu_test.rs`);
+  - de punta a punta contra una base real, Ajustes y el menú ofrecen los mismos tres valores, y lo guardado se lee como lo elegido con la paleta correcta (`tests/integration/theme_choice_test.rs`).
+  - Que gpui repinte todo sin reiniciar se prueba a mano (paso 4 del Bloque 3D). El porqué está en D-70.
+
+**Las que vi fallar:** las de la política, el ajuste, el árbol filtrado y `is_active`. Fallaron **al compilar**, porque los tipos y funciones no existían aún; ninguna falló por una aserción antes de su código.
+
+**No las vi fallar:** las dos del tema (`theme_menu_test` y `theme_choice_test`). Las escribí después del submenú.
+
+### Checklist de cierre
+
+Corrida después del último cambio de código; después solo cambiaron documentos:
+
+| Paso | Resultado |
+|---|---|
+| `cargo fmt --all --check` | limpio |
+| `cargo clippy --all-targets -- -D warnings` | 0 errores, 0 avisos |
+| ídem con `--features lithemux-app/webview-spike` | 0 errores, 0 avisos |
+| `cargo test` | 819 pasan, 0 fallan (eran 788) |
+| ídem con `--features lithemux-app/webview-spike` | 823 pasan, 0 fallan (eran 792) |
+| `cargo build --release` | compila; sin WebKit en `otool -L` |
+| `cargo deny check` | advisories, bans, licenses y sources ok, después de subir `cookie` (abajo) |
+| `scripts/lint-findings` | 11 reglas, 795 archivos, sin hallazgos |
+| `unsafe` | solo `detached.rs` y `crates/webview-spike/src/configuration.rs`, como antes |
+| `unwrap`/`expect` en código nuevo de producción | ninguno |
+| Tamaños | los archivos nuevos y tocados de `src/` bajo 300 líneas, salvo `menu_test.rs` (309; tenía 308) |
+
+**RUSTSEC-2026-0594** (`cookie` 0.18.2, que llega solo por `wry` y se publicó después del 3C): se subió `cookie` a 0.18.3, el parche que cabe en el `^0.18` de `wry`, con `cargo update -p cookie --precise 0.18.3`. Al resolver, Cargo pasó `cssparser-macros`, que no se compila en macOS, de `syn` 3 a `syn` 2, que ya estaba; `deny.toml` no cambió.
+
+### Desviaciones y riesgos
+
+- **La §3.8 decía** que cmd+alt+↑/↓ solo recorre lo visible «mientras tenga texto». Ahora lo hace siempre, por decisión de la planificadora, que corrige el plan.
+- **Una sesión nueva** creada en una categoría sin coordinadora, con el filtro en «Inactivas», se ve mientras está sin iniciar. Al abrirla pasa a activa y sale de la vista. Es lo que pide la regla, pero puede sorprender.
+- **El plegado del texto se hace en cada dibujo de la barra.** Con 100 sesiones es despreciable; no lo medí con 1.000.
+
+### Lo que necesita a Jhon y a la planificadora
+
+- **Pasos 1 a 5 del Bloque 3D** de `F3-prueba-manual.md`: filtro, «abierta en otro lado», texto, tema e idioma.
+
+## Ronda de correcciones del bloque 3D
+
+*2026-12-02. Tras la auditoría independiente; sin hallazgos importantes. Decisiones: D-69 ampliada y D-70 corregida. Sin reglas H nuevas: ningún hallazgo era un bug que hubiera llegado a un commit. Sin commit: todo queda en stage.*
+
+### Correcciones
+
+| # | Qué | Cómo |
+|---|---|---|
+| 1 | Clic en una categoría mientras se busca | No hace nada, y su menú no ofrece contraer. El plegado guardado no cambia en silencio. La regla vive en `fold_command`. |
+| 2 | cmd+f con la paleta o un menú abiertos | Cierra primero lo que esté abierto. |
+| 3 | Tests del tema | Recorren el camino desde el menú real: `chosen_by`/`stored_by` → base real → paleta, por el nombre que ve el usuario. Ajustes se compara con el menú real. |
+| 4 | Reglas en la app | En el dominio, con `sidebar_view`: qué categorías se ven, el plegado mientras se busca, «Todas sin texto = igual» e `is_searching`. La app solo arma el árbol. |
+| 5 | Teclas en la búsqueda | Enter abre la primera sesión visible y devuelve el teclado. cmd+t, cmd+w, cmd+d, cmd+1…9, paneles y pestañas se le entregan al área de trabajo. |
+| 6 | Recorrer con filtro | `step_from`: parte de donde estaba la sesión en el orden completo si ya no se ve. |
+| 7 | cmd+f con el spike | `browsers.focus(None)` antes de enfocar la búsqueda. |
+| 8 | Desplazamiento | `sidebar/reveal.rs`: una sesión oculta por un filtro se vuelve a mostrar con desplazamiento cuando reaparece. |
+| 9 | Espacios | Los repetidos cuentan como uno, en lo escrito y en el título. |
+| 10 | Nits | Sin los textos `settings.sidebar_filter`: `texts_of` devuelve `None` para los ajustes sin fila. Comentario de `config_policy.rs` corregido. D-70 corregida en lo de `as_str` y `THEMES`. |
+
+**Límites anotados en D-69:**
+- **Una coordinadora fijada** sale atenuada en «Fijadas». Lo fija un test.
+- **La «İ»** no se pliega a «i». Pasa igual en la barra y en la paleta.
+
+### Pruebas que vi fallar antes del arreglo
+
+- **Por aserción:**
+  - los espacios repetidos (1);
+  - el plegado mientras se busca (2). Escribí antes `fold_command` y el menú con el comportamiento viejo;
+  - `step_from`, `first_shown` y `reveal` (3), también contra versiones con el comportamiento viejo.
+- **El tema:** cambiando a propósito `UseLightTheme` por `UseDarkTheme` en el submenú fallaron 3 (los dos de integración y el de la marca). Después volví el cambio.
+- **Solo al compilar:** las de `sidebar_view`, porque la función no existía.
+- **No las vi fallar:**
+  - `whole_order`: la escribí completa desde el principio;
+  - la de la coordinadora fijada: fija un comportamiento que ya existía.
+
+### Checklist de cierre
+
+Corrida después del último cambio de código; después solo cambiaron documentos:
+
+| Paso | Resultado |
+|---|---|
+| `cargo fmt --all --check` | limpio |
+| `cargo clippy --all-targets -- -D warnings` | 0 errores, 0 avisos |
+| ídem con `--features lithemux-app/webview-spike` | 0 errores, 0 avisos |
+| `cargo test` | 834 pasan, 0 fallan |
+| ídem con `--features lithemux-app/webview-spike` | 838 pasan, 0 fallan |
+| `cargo build --release` | compila; sin WebKit en `otool -L` |
+| `cargo deny check` | advisories, bans, licenses y sources ok |
+| `scripts/lint-findings` | 11 reglas, 799 archivos, sin hallazgos |
+| Tamaños | ningún archivo en stage de `src/` con más de 300 líneas |
+| `unsafe` | solo `detached.rs` y `crates/webview-spike/src/configuration.rs` |
+| `.githooks/pre-commit` | pasa sobre el stage |
+
+### Lo que necesita a Jhon y a la planificadora
+
+- **Paso 6 del Bloque 3D** de `F3-prueba-manual.md`, nuevo: plegado, Enter, atajos en la búsqueda, cmd+f con algo abierto, recorrer con «Inactivas», desplazamiento, espacios y spike.
+- Lo que tiene vista (5, 7 y 8, y el clic del 1) está cubierto por funciones puras donde se pudo. Lo demás solo se ve con la app.

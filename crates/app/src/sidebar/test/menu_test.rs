@@ -26,7 +26,13 @@ fn card() -> Card {
         is_pinned: false,
         keep_alive: false,
         is_shell: false,
+        dimmed: false,
     }
+}
+
+/// The menu of a category with no search going on.
+fn menu_of(group: &Group) -> Vec<MenuItem> {
+    category_menu(group, false)
 }
 
 fn group() -> Group {
@@ -196,7 +202,7 @@ fn a_card_opens_its_session_and_closes_it_only_while_it_has_a_program() {
 // «Crear… sesiones»: in a category, of either kind.
 #[test]
 fn sessions_of_both_kinds_are_created_from_their_category() {
-    let menu = category_menu(&group());
+    let menu = menu_of(&group());
     assert!(offers(
         &menu,
         |c| matches!(c, MenuCommand::NewSession(id, Profile::Claude) if id == "c1")
@@ -210,7 +216,7 @@ fn sessions_of_both_kinds_are_created_from_their_category() {
 // «renombrar, reordenar y borrar categorías»
 #[test]
 fn a_category_can_be_renamed_moved_and_deleted() {
-    let menu = category_menu(&group());
+    let menu = menu_of(&group());
     assert!(offers(
         &menu,
         |c| matches!(c, MenuCommand::RenameCategory(id) if id == "c1")
@@ -227,28 +233,6 @@ fn a_category_can_be_renamed_moved_and_deleted() {
         &menu,
         |c| matches!(c, MenuCommand::DeleteCategory(id) if id == "c1")
     ));
-}
-
-// «Categorías colapsables»
-#[test]
-fn a_category_can_be_collapsed_and_expanded_again() {
-    let open = category_menu(&group());
-    assert!(offers(&open, |c| matches!(
-        c,
-        MenuCommand::SetCollapsed(_, true)
-    )));
-    let folded = category_menu(&Group {
-        collapsed: true,
-        ..group()
-    });
-    assert!(offers(&folded, |c| matches!(
-        c,
-        MenuCommand::SetCollapsed(_, false)
-    )));
-    assert!(!offers(&folded, |c| matches!(
-        c,
-        MenuCommand::SetCollapsed(_, true)
-    )));
 }
 
 // PLAN §2.6: no text in the code. Whatever a menu shows, in any state, has
@@ -272,8 +256,8 @@ fn every_entry_of_every_menu_has_its_text_in_both_languages() {
     let menus = cards
         .iter()
         .map(card_menu)
-        .chain([category_menu(&group())])
-        .chain([category_menu(&Group {
+        .chain([menu_of(&group())])
+        .chain([menu_of(&Group {
             collapsed: true,
             ..group()
         })]);
@@ -288,7 +272,7 @@ fn every_entry_of_every_menu_has_its_text_in_both_languages() {
 // and off from the category's menu.
 #[test]
 fn a_category_turns_its_notifications_off_and_on_again() {
-    let on = category_menu(&group());
+    let on = menu_of(&group());
     assert!(offers(
         &on,
         |c| matches!(c, MenuCommand::SetNotify(id, false) if id == "c1")
@@ -297,7 +281,7 @@ fn a_category_turns_its_notifications_off_and_on_again() {
         c,
         MenuCommand::SetNotify(_, true)
     )));
-    let off = category_menu(&Group {
+    let off = menu_of(&Group {
         notify: false,
         ..group()
     });

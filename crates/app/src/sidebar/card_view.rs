@@ -77,6 +77,8 @@ impl Sidebar {
                     .child(preview)
             }))
             .child(status_row)
+            // A coordinator shown only to head what the search found.
+            .when(card.dimmed, |card| card.opacity(0.5))
             .into_any_element()
     }
 

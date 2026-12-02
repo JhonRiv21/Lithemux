@@ -518,10 +518,11 @@ Al abrir la app:
 
 ## Fase 3 — Robustez y pulido
 
-Se ejecuta en **tres bloques**, cada uno con su checklist de cierre, su auditoría independiente y su commit:
+Se ejecuta en **cuatro bloques**, cada uno con su checklist de cierre, su auditoría independiente y su commit:
 1. **3A:** §3.1, §3.2, §3.3 y §3.6;
 2. **3B:** §3.4 y §3.5;
-3. **3C:** el spike de la §3.7, con su propia decisión go/no-go.
+3. **3C:** el spike de la §3.7, con su propia decisión go/no-go;
+4. **3D:** §3.8, filtro de la barra lateral y tema a mano (agregado el 1-dic-2026).
 
 Pendiente de la Fase 2: el criterio 4 (reiniciar el Mac). Lo hace Jhon cuando le convenga; si falla, el arreglo entra en el bloque que esté en curso.
 
@@ -556,6 +557,21 @@ Pendiente de la Fase 2: el criterio 4 (reiniciar el Mac). Lo hace Jhon cuando le
 
     Si alguno falla y no tiene arreglo dentro de los 2 días, es **NO-GO**: se borra el código del spike y queda el reporte con lo medido. En ambos casos **se detiene y reporta**. Si es GO, la pestaña completa (botón del globo, barra de dirección, atrás/adelante/recargar, abrir desde los puertos, guardar la URL en la disposición) se planifica como un bloque aparte.
 - **Arrastrados del 3B, al inicio del 3C:** el panel conserva «open elsewhere (pid N)» después de que la tarjeta ya volvió a hibernada, hasta pulsar Abrir; un `claude_path` inválido en Ajustes cae en silencio al `claude` del PATH, y debe avisar en vez de lanzar otro binario.
+- **3.8 Filtro de la barra lateral y tema a mano** (pedido de Jhon, 1-dic-2026; bloque **3D**, después del 3C).
+  1. **Filtro por estado** arriba de la barra lateral: «Todas · Activas · Inactivas», cada opción con su número. La elección se guarda en los ajustes.
+     - *Activa* = su proceso está vivo: trabajando, esperando permiso o idle con el proceso corriendo. *Inactiva* = hibernada o cerrada. «Abierta en otro lado» cuenta como activa.
+     - **La coordinadora manda.** Una categoría con coordinadora entra entera en «Activas» si la coordinadora está activa, con todas sus sesiones debajo, vivas o no. Si la coordinadora no está activa, la categoría entera va a «Inactivas», aunque alguna sesión siga viva.
+     - Una categoría sin coordinadora se filtra sesión por sesión, y se oculta si no le queda ninguna.
+  2. **Filtro de texto** arriba de la barra lateral, con `cmd+f`, para buscar sesiones por nombre:
+     - no distingue tildes ni mayúsculas, con el mismo plegado que la paleta;
+     - se combina con el filtro por estado;
+     - si una sesión coincide, su coordinadora se muestra como cabecera atenuada, aunque no coincida, para no perder la jerarquía;
+     - `Esc` lo vacía;
+     - `cmd+alt+↑/↓` recorre solo lo que la barra muestra, con cualquier filtro, y salta las coordinadoras atenuadas;
+     - una categoría plegada con coincidencias se despliega mientras haya texto.
+  - *Los números* de cada opción cuentan las sesiones que la barra mostraría con ese filtro, con la regla de la coordinadora aplicada y sin el texto. Activas + Inactivas = Todas.
+  3. **Tema a mano.** El selector ya existe en Ajustes (D-51: sistema, claro u oscuro), pero Jhon no lo encontró. Se agrega «Visualización → Tema» con las tres opciones marcadas, y se comprueba de punta a punta que cambiarlo en Ajustes o en el menú cambia la app sin reiniciar.
+  - Pruebas desde la especificación: la política de filtrado es pura (domain) y cubre la coordinadora activa, la hibernada, la categoría sin coordinadora, «abierta en otro lado», el texto con tildes y la combinación de los dos filtros.
 - **3.6** Panic hook que escribe en `<home>/logs/app.log` (rotado), sin enviar nada. Smoke test automatizado del ciclo: crear sesión → abrir → hibernar → reanudar.
 - **Cierre:** checklist de CI, reporte de la fase, **detente y reporta.**
 

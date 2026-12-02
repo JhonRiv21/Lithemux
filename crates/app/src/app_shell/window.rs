@@ -17,6 +17,7 @@ use super::menus::{
 };
 use super::quit_signals::quit_on_signals;
 use super::session_keys::bind_keys as bind_session_keys;
+use super::theme_menu::handle_theme_actions;
 use super::title_bar::title_bar;
 use crate::edit_actions;
 use crate::import_window::ImportWindow;
@@ -39,7 +40,7 @@ pub struct MainWindow {
 impl MainWindow {
     pub fn new(live: Entity<Live>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let workspace = cx.new(|cx| Workspace::new(live.clone(), window, cx));
-        let sidebar = cx.new(|cx| Sidebar::new(live.clone(), workspace.clone(), cx));
+        let sidebar = cx.new(|cx| Sidebar::new(live.clone(), workspace.clone(), window, cx));
         let status_bar = cx.new(|cx| StatusBar::new(live.clone(), cx));
         workspace.update(cx, |workspace, cx| workspace.arrange(window, cx));
         // The theme may be «system»: it follows macOS when that changes.
@@ -251,16 +252,18 @@ fn handle_the_menu_bar(live: &Entity<Live>, main: WindowHandle<MainWindow>, cx: 
     .detach();
 }
 
-/// The menus are set in the language of the interface, and again whenever
-/// it changes.
-fn keep_the_menus_in_the_language(live: &Entity<Live>, cx: &mut App) {
+/// The menus are set in the language of the interface, with the theme in
+/// use checked, and again whenever either changes.
+fn keep_the_menus_up_to_date(live: &Entity<Live>, cx: &mut App) {
+    let shown_with = |live: &Live| (live.texts.language(), live.preferences().theme);
+    let shown = Cell::new(shown_with(live.read(cx)));
     let texts = Rc::clone(&live.read(cx).texts);
-    set_menus(cx, &texts);
-    let shown = Cell::new(texts.language());
+    set_menus(cx, &texts, shown.get().1);
     cx.observe(live, move |live, cx| {
-        let texts = Rc::clone(&live.read(cx).texts);
-        if shown.replace(texts.language()) != texts.language() {
-            set_menus(cx, &texts);
+        let now = shown_with(live.read(cx));
+        if shown.replace(now) != now {
+            let texts = Rc::clone(&live.read(cx).texts);
+            set_menus(cx, &texts, now.1);
         }
     })
     .detach();
@@ -285,6 +288,7 @@ pub fn open(live: Entity<Live>, cx: &mut App) {
         return;
     };
     handle_the_menu_bar(&live, main, cx);
-    keep_the_menus_in_the_language(&live, cx);
+    handle_theme_actions(&live, cx);
+    keep_the_menus_up_to_date(&live, cx);
     cx.activate(true);
 }

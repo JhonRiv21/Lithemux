@@ -4,7 +4,7 @@
 use std::path::Path;
 
 use lithemux_core::modules::launch::{PathKind, claude_path_problem};
-use lithemux_core::modules::settings::{InterfaceLanguage, Preferences, SettingKey, ThemeChoice};
+use lithemux_core::modules::settings::{InterfaceLanguage, Preferences, SettingKey};
 
 use crate::i18n::{Message, claude_path_message};
 
@@ -77,12 +77,12 @@ pub fn rows() -> Vec<Row> {
         MemoryValve, Scrollback, Theme, VersionCheckHours,
     };
     let row = |key: SettingKey, choices_of: &[(&'static str, &'static str)]| {
-        let (label, hint) = texts_of(key);
-        if choices_of.is_empty() {
+        let (label, hint) = texts_of(key)?;
+        Some(if choices_of.is_empty() {
             text(key, label, hint)
         } else {
             choices(key, label, hint, choices_of)
-        }
+        })
     };
     vec![
         row(Language, &LANGUAGES),
@@ -96,12 +96,17 @@ pub fn rows() -> Vec<Row> {
         row(ClaudePath, &[]),
         row(VersionCheckHours, &[]),
     ]
+    .into_iter()
+    .flatten()
+    .collect()
 }
 
 /// The label and the hint of a setting: `settings.<key>` and
-/// `settings.<key>_hint` in the locales.
-fn texts_of(key: SettingKey) -> (&'static str, &'static str) {
-    match key {
+/// `settings.<key>_hint` in the locales. None for the settings that have
+/// no row: the launcher's own and the sidebar's filter, chosen in the
+/// sidebar.
+fn texts_of(key: SettingKey) -> Option<(&'static str, &'static str)> {
+    let texts = match key {
         SettingKey::Language => ("settings.language", "settings.language_hint"),
         SettingKey::ContextLanguage => (
             "settings.context_language",
@@ -121,8 +126,9 @@ fn texts_of(key: SettingKey) -> (&'static str, &'static str) {
             "settings.version_check_hours",
             "settings.version_check_hours_hint",
         ),
-        SettingKey::LastClaudePath => ("settings.claude_path", "settings.claude_path_hint"),
-    }
+        SettingKey::LastClaudePath | SettingKey::SidebarFilter => return None,
+    };
+    Some(texts)
 }
 
 fn language(language: InterfaceLanguage) -> &'static str {
@@ -141,12 +147,7 @@ pub fn value_of(preferences: &Preferences, key: SettingKey) -> String {
             .map(language)
             .unwrap_or_default()
             .to_string(),
-        SettingKey::Theme => match preferences.theme {
-            ThemeChoice::System => "system",
-            ThemeChoice::Light => "light",
-            ThemeChoice::Dark => "dark",
-        }
-        .to_string(),
+        SettingKey::Theme => preferences.theme.as_str().to_string(),
         SettingKey::FontFamily => preferences.font_family.clone(),
         SettingKey::FontSize => preferences.font_size.to_string(),
         SettingKey::Scrollback => preferences.scrollback.to_string(),
@@ -160,6 +161,7 @@ pub fn value_of(preferences: &Preferences, key: SettingKey) -> String {
         SettingKey::ClaudePath => preferences.claude_path.clone().unwrap_or_default(),
         SettingKey::VersionCheckHours => preferences.version_check_hours.to_string(),
         SettingKey::LastClaudePath => String::new(),
+        SettingKey::SidebarFilter => preferences.sidebar_filter.as_str().to_string(),
     }
 }
 

@@ -1,11 +1,11 @@
 //! Paints a category: its header and, under it, its cards.
 
 use gpui::{AnyElement, Context, Div, MouseButton, MouseDownEvent, Stateful, div, prelude::*, rgb};
-use lithemux_core::modules::session::Profile;
+use lithemux_core::modules::session::{Profile, is_searching};
 
 use super::card_view::id_of;
 use super::drag::CategoryDrag;
-use super::menu::{MenuCommand, category_menu};
+use super::menu::{MenuCommand, category_menu, fold_command};
 use super::tree::{Group, Tree};
 use super::view::Sidebar;
 use crate::theme;
@@ -43,8 +43,14 @@ impl Sidebar {
                 items.push((Some(card.session_id.as_str()), painted));
             }
         }
-        if tree.groups.is_empty() {
-            items.push((None, self.hint(self.texts.get("sidebar.empty"))));
+        if tree.groups.is_empty() && tree.pinned.is_empty() {
+            // Nothing at all, or nothing that the filter leaves.
+            let hint = if self.is_unfiltered(cx) {
+                "sidebar.empty"
+            } else {
+                "sidebar.no_match"
+            };
+            items.push((None, self.hint(self.texts.get(hint))));
         }
         for group in &tree.groups {
             items.extend(self.group_items(group, in_focus, cx));
@@ -123,8 +129,10 @@ impl Sidebar {
         {
             return self.render_form(form, cx);
         }
-        let menu = category_menu(group);
-        let (toggled, dropped_on) = (group.category_id.clone(), group.category_id.clone());
+        let searching = is_searching(&self.search_text);
+        let menu = category_menu(group, searching);
+        let fold = fold_command(group, searching);
+        let dropped_on = group.category_id.clone();
         let collapsed = group.collapsed;
         let drag = CategoryDrag {
             category_id: group.category_id.clone(),
@@ -132,11 +140,9 @@ impl Sidebar {
         };
         category_frame(&group.category_id)
             .on_click(cx.listener(move |this, _, window, cx| {
-                this.run(
-                    MenuCommand::SetCollapsed(toggled.clone(), !collapsed),
-                    window,
-                    cx,
-                );
+                if let Some(fold) = fold.clone() {
+                    this.run(fold, window, cx);
+                }
             }))
             .on_mouse_down(
                 MouseButton::Right,

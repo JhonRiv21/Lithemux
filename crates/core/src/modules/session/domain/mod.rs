@@ -7,6 +7,7 @@ pub mod messaging_name;
 pub mod profile;
 pub mod session;
 pub mod session_ref;
+pub mod sidebar_filter_policy;
 pub mod state;
 
 #[cfg(test)]

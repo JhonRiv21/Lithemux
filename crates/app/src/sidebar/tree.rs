@@ -29,6 +29,9 @@ pub struct Card {
     pub is_pinned: bool,
     pub keep_alive: bool,
     pub is_shell: bool,
+    /// A coordinator shown only to head a session of its category that the
+    /// search found (PLAN §3.8).
+    pub dimmed: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -78,6 +81,7 @@ fn card_of(board: &Board<'_>, category: &Category, session: &Session) -> Card {
         is_pinned: session.is_pinned(),
         keep_alive: session.keep_alive,
         is_shell: session.profile == Profile::Shell,
+        dimmed: false,
     }
 }
 

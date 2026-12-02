@@ -189,3 +189,41 @@ fn a_session_open_elsewhere_or_that_failed_says_so() {
         Status::Failed(Failure::ClaudeNotFound("no claude".into()))
     );
 }
+
+// PLAN §3.8: «Activa = su proceso está vivo: trabajando, esperando permiso
+// o idle con el proceso corriendo. Inactiva = hibernada o cerrada.
+// "Abierta en otro lado" cuenta como activa.» Planner, 3D: opening,
+// resuming and closing still have the program alive; one that runs in
+// another terminal counts as active too.
+#[test]
+fn what_counts_as_active_for_the_sidebar_filter() {
+    for active in [
+        Status::Opening,
+        Status::Resuming,
+        Status::Closing,
+        Status::Working,
+        Status::Idle,
+        Status::Waiting,
+        Status::Running,
+        Status::OpenElsewhere(Some(42)),
+        Status::OpenElsewhere(None),
+    ] {
+        assert!(active.is_active(), "{active:?}");
+    }
+    for inactive in [
+        Status::Hibernated,
+        Status::Ended,
+        Status::NotStarted,
+        Status::NotRunning,
+        Status::Failed(Failure::MissingFolder("/gone".into())),
+    ] {
+        assert!(!inactive.is_active(), "{inactive:?}");
+    }
+    // Running in another terminal: no phase here, a live state stored.
+    for state in [State::Working, State::Idle, State::Waiting] {
+        assert!(
+            status_of(None, state, Profile::Claude).is_active(),
+            "{state:?}"
+        );
+    }
+}

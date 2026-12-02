@@ -1,9 +1,10 @@
 use crate::modules::settings::domain::setting_key::SettingKey;
 
-/// The settings the command line knows: the same ones the settings window
-/// changes (PLAN §2.6), and `last_claude_path`, which the launcher writes
-/// and can only be read or unset from here.
-pub const CONFIGURABLE_KEYS: [SettingKey; 11] = [
+/// The settings the command line knows: the ones the settings window
+/// changes (PLAN §2.6); `sidebar_filter`, chosen in the sidebar (PLAN §3.8);
+/// and `last_claude_path`, which the launcher writes and can only be read or
+/// unset from here.
+pub const CONFIGURABLE_KEYS: [SettingKey; 12] = [
     SettingKey::ClaudePath,
     SettingKey::ContextLanguage,
     SettingKey::Language,
@@ -14,6 +15,7 @@ pub const CONFIGURABLE_KEYS: [SettingKey; 11] = [
     SettingKey::FontSize,
     SettingKey::Theme,
     SettingKey::VersionCheckHours,
+    SettingKey::SidebarFilter,
     SettingKey::LastClaudePath,
 ];
 
@@ -54,6 +56,8 @@ pub fn checked_value(key: SettingKey, value: &str) -> Result<String, &'static st
         }
         SettingKey::Theme => one_of(value, &["light", "dark", "system"])
             .ok_or("expected `light`, `dark` or `system`"),
+        SettingKey::SidebarFilter => one_of(value, &["all", "active", "inactive"])
+            .ok_or("expected `all`, `active` or `inactive`"),
         SettingKey::LastClaudePath => Err("lithemux writes this one; it can only be read or unset"),
     }
 }

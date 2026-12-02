@@ -1267,3 +1267,75 @@ Borrar desde la barra lateral no cambia: pide confirmación, cierra el programa 
 - **Por qué así y no con la hora de inicio del proceso:** sirve igual, no necesita leer más del kernel y responde en el mismo tiempo de antes (unos 3 s).
 - **Límite:** si el proceso termina y su pid se reutiliza dentro de los mismos 3 s, no se distingue. Es muy improbable.
 
+
+## D-69 · Filtro de la barra lateral: la coordinadora decide por su categoría
+
+*2026-12-02, bloque 3D, §3.8. Las dudas 1 a 5 se resolvieron con la planificadora antes de escribir la vista.*
+
+- **Dónde vive cada parte:**
+  - **La regla es del dominio,** en `core`: `session/domain/sidebar_filter_policy.rs`. Es pura y recibe, por sesión, su categoría, si es coordinadora, si está activa, su título y su slug. Devuelve para cada una si se ve, si va atenuada o si se oculta, y cuenta cuántas muestra cada opción.
+  - **El tipo `SidebarFilter`** (all / active / inactive) está en `settings/domain`, con la clave `sidebar_filter`. La acepta también `lithemux config`. No tiene fila en la ventana de Ajustes, porque se elige en la barra.
+  - **La app solo traduce** el estado de la tarjeta a «activa» (`Status::is_active`) y arma el árbol filtrado (`sidebar/filter.rs`, sin gpui).
+- **Qué es «activa»:** que su programa esté vivo, aquí o en otro lado:
+  - abriéndose, reanudándose, cerrándose, trabajando, idle, esperando permiso, un shell corriendo o «open elsewhere»;
+  - también una sesión que corre en otra terminal. La app no tiene su fase, pero la base dice working, idle o waiting.
+  - **Inactiva** es todo lo demás: hibernada, cerrada, sin iniciar, shell detenido o fallida.
+- **La coordinadora manda:** en una categoría con coordinadora, todas sus sesiones cuentan con el estado de ella. Sin coordinadora, cada sesión cuenta con el suyo. Las fijadas siguen la misma regla, aunque se vean arriba.
+- **Los números** cuentan lo que mostraría cada opción, con la regla de la coordinadora aplicada y sin el texto. Cada sesión cae en un solo grupo, así que Activas + Inactivas = Todas. Lo comprueba un test.
+- **El texto:**
+  - busca como subcadena en el título de la tarjeta y en el slug, con el plegado de la paleta (`fold_latin` y minúsculas);
+  - el nombre de la categoría no cuenta;
+  - la coordinadora de una sesión que coincide se muestra atenuada (opacidad 0,5) como cabecera;
+  - una categoría plegada con coincidencias se despliega mientras haya texto, sin tocar el plegado guardado.
+- **Categorías vacías:** con un filtro o un texto, una categoría sin nada que mostrar se oculta. Con «Todas» y sin texto, la barra es la de siempre, con sus categorías vacías.
+- **Teclado:**
+  - cmd+f lleva el teclado a la búsqueda; está también en «Visualización → Buscar en la barra lateral»;
+  - Esc vacía la búsqueda y devuelve el teclado a lo que está a la vista;
+  - cmd+alt+↑/↓ recorre lo que la barra muestra, con o sin texto, y se salta la coordinadora atenuada. La planificadora corrigió la §3.8, que decía «mientras tenga texto».
+- **La búsqueda no se guarda;** el filtro por estado sí.
+- **Rendimiento:** la regla es lineal, con un mapa de la coordinadora de cada categoría, porque la barra se redibuja a menudo. Pliega el texto en cada dibujo; con 100 sesiones es despreciable.
+- **Ronda de correcciones del 3D** (auditoría independiente):
+  - **Todas las reglas, en el dominio.** `sidebar_view` recibe también las categorías, con su plegado guardado. Devuelve, además de cada sesión, si cada categoría se ve y si va plegada. Ahí viven:
+    - «con Todas y sin texto todo queda igual»;
+    - «una categoría que se queda vacía se oculta», sin contar las fijadas, que se ven arriba;
+    - «la plegada se despliega mientras hay texto»;
+    - si hay búsqueda (`is_searching`, el `trim`).
+
+    La app solo arma el árbol con lo que devuelve.
+  - **El plegado guardado no se toca mientras hay texto.** Elegí que el clic en el nombre de la categoría no haga nada mientras se busca, y que su menú no ofrezca plegar.
+    - Plegar solo la vista temporal habría necesitado otro estado en la barra para algo que dura lo que dura la búsqueda.
+    - La regla está en `fold_command`, que usan el clic y el menú.
+  - **Los espacios repetidos** cuentan como uno, en lo escrito y en el título comparado.
+  - **Enter en la búsqueda** abre la primera sesión que se ve, sin contar la coordinadora atenuada, y devuelve el teclado al área de trabajo. Si no hay ninguna, no hace nada.
+  - **Los atajos del área de trabajo** (cmd+t, cmd+w, cmd+d, cmd+1…9, cambiar de panel y de pestaña) funcionan con la búsqueda enfocada:
+    - el campo lleva el contexto de teclado del área de trabajo;
+    - cada acción se le entrega al área de trabajo como si tuviera el teclado (`FocusHandle::dispatch_action`);
+    - el teclado se queda en la búsqueda, salvo que la acción lo mueva.
+  - **cmd+f cierra primero** la paleta o el menú contextual que estuviera abierto. Con el spike, además, le quita el teclado a la página, como al abrir la paleta.
+  - **cmd+alt+↑/↓ parte de la última posición conocida.** Si la sesión en foco ya no se ve (con «Inactivas», al ir a una sesión esta arranca y sale de la barra), el paso busca la más cercana que se vea a partir de donde estaba en el orden completo, y no desde un extremo.
+  - **Desplazamiento:** una sesión en foco que un filtro ocultó se olvida como «ya mostrada», así que al volver a verse la barra se desplaza hasta ella (`sidebar/reveal.rs`).
+- **Límites que quedan** (de la auditoría; no se arreglan):
+  - **Una coordinadora fijada** que encabeza una coincidencia sale atenuada en «Fijadas», lejos de la sesión que coincide. Un test fija ese comportamiento.
+  - **La «İ»** (I con punto, del turco) no se pliega a «i»: `fold_latin` no la trata y al pasarla a minúsculas queda «i» con un punto combinante. Ocurre igual en la barra y en la paleta.
+
+## D-70 · «Visualización → Tema»
+
+*2026-12-02, bloque 3D, §3.8.*
+
+- **Un submenú con Sistema, Claro y Oscuro,** marcado el que está en uso, arriba del menú Visualización. Las tres entradas son acciones (`app_shell/theme_menu.rs`) que guardan el valor con `Live::set_setting`, el mismo camino de la ventana de Ajustes y de `lithemux config set theme`.
+- **El menú se rehace** cuando cambia el idioma o el tema elegido, y no en cada refresco. Así la marca sigue al tema aunque se cambie desde Ajustes o desde una terminal.
+- **Qué guarda cada parte** (corregido en la ronda del 3D; antes decía que el menú y la fila usaban lo mismo):
+  - **El menú:** `chosen_by` es el único lugar que dice qué tema elige cada acción. De ahí salen la marca y el valor que se guarda (`stored_by`, con `ThemeChoice::as_str`). Las tres acciones comparten un solo manejador.
+  - **La fila de Ajustes:** ofrece los valores de su constante `THEMES`. `as_str` solo da el valor en uso que la fila marca (`value_of`).
+  - No comparten código. Lo que ata los dos es un test que compara la constante con lo que guarda el menú real.
+- **Comprobación de punta a punta:**
+  - **Con tests, desde el menú real** (ronda del 3D; los de antes no recorrían el camino):
+    - lo que guarda cada entrada coincide con `THEMES` de Ajustes, en el mismo orden;
+    - cada entrada, por el nombre que ve el usuario («Light», «Dark», «System»), guarda en una base real lo que la app lee y pinta con la paleta que ese nombre dice, con macOS claro y oscuro (`tests/integration/theme_choice_test.rs`);
+    - el submenú marca el elegido y se dice en los dos idiomas.
+    - **Los vi fallar** cambiando a propósito `UseLightTheme` por `UseDarkTheme` en el submenú: fallaron tres. Después volví el cambio.
+  - **A mano:** que gpui lo repinte todo sin reiniciar se prueba con la app (`F3-prueba-manual.md`, bloque 3D, paso 4). La ejecutora no abrió la app.
+  - **Por qué no un test con gpui:** el proyecto no tiene el arnés de pruebas de gpui (`TestAppContext`), que exige activar su feature `test-support`.
+    - Ese feature cambia el árbol de dependencias: suma `proptest`, `postage` y otras, y enciende `x11` y `wayland`. Habría que revisarlo con `cargo-deny` y con la guarda de fuente única.
+    - No lo intenté en este bloque; queda propuesto como trabajo aparte.
+- **El selector de Ajustes existía,** en la tercera fila, desde D-51. Lo que faltaba era encontrarlo, y para eso es el menú.

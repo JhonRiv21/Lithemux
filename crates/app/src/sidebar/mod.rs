@@ -1,9 +1,9 @@
 //! The sidebar: every session as a card, by category.
 //!
 //! State, without gpui: `tree` (what is shown), `status`, `cwd_label`,
-//! `order`, `keyboard_order` and `menu`. Actions: `actions` changes what is stored through
+//! `order`, `keyboard_order`, `filter` and `menu`. Actions: `actions` changes what is stored through
 //! the use cases of `core`. View: `view` is the entity, with `form_flow`
-//! and `deletion`; `group_view`, `card_view` and `overlay_view` paint it,
+//! `deletion` and `filter_view`; `group_view`, `card_view` and `overlay_view` paint it,
 //! with `form`, `drag` and `status_text`.
 
 pub mod actions;
@@ -12,6 +12,8 @@ pub mod cwd_label;
 mod deletion;
 mod drag;
 pub mod error;
+pub mod filter;
+mod filter_view;
 mod form;
 mod form_flow;
 mod group_view;
@@ -20,6 +22,7 @@ pub mod menu;
 pub mod order;
 mod overlay_view;
 pub mod port_chips;
+pub mod reveal;
 pub mod status;
 pub mod status_text;
 pub mod tree;

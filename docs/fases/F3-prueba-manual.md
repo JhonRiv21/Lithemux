@@ -306,3 +306,137 @@ Con la build del spike del paso 3:
 
 - [ ] PASA  - [ ] FALLA
 
+
+## Bloque 3D
+
+Filtro de la barra lateral y tema a mano (§3.8). Los pasos son de la planificadora y Jhon: la ejecutora no abrió la app ni envió teclas.
+
+**Antes de empezar:**
+
+1. Compila sin el spike: `cargo build --release`.
+2. Abre la app con tu home de siempre.
+3. Prepara dos categorías de prueba. Las sesiones de shell no gastan Claude; la coordinadora sí es de Claude.
+
+```sh
+L=~/Personal/lithemux/target/release/lithemux
+$L cat add filtro-a --name "Filtro A" --root ~/Personal/lithemux
+$L new filtro-a/jefa --role "Coordina la prueba" --coordinator
+$L new filtro-a/revision-pagos --role "Prueba" --profile shell
+$L new filtro-a/notas --role "Prueba" --profile shell
+$L cat add filtro-b --name "Filtro B" --root ~/Personal/lithemux
+$L new filtro-b/consola --role "Prueba" --profile shell
+$L new filtro-b/apagada --role "Prueba" --profile shell
+```
+
+4. En la app, renombra «revision-pagos» a **«Revisión de PAGOS»** (clic derecho → Renombrar), para probar las tildes.
+
+**Al terminar:** `$L cat rm filtro-a --yes; $L cat rm filtro-b --yes` y `$L config set sidebar_filter all`.
+
+### 1. Filtro por estado
+
+Arriba de la barra lateral hay tres opciones, «Todas · Activas · Inactivas», cada una con su número, y debajo el campo de búsqueda.
+
+1. Con ninguna sesión de prueba abierta, abre solo **notas** y **consola** (clic en cada tarjeta).
+2. Elige **Activas**:
+   - **Filtro A no aparece**, aunque «notas» esté corriendo, porque su coordinadora «jefa» no está activa;
+   - Filtro B muestra solo «consola»; «apagada» no aparece.
+3. Elige **Inactivas**:
+   - Filtro A aparece **entera**, con «notas» incluida;
+   - Filtro B muestra solo «apagada».
+4. Abre **jefa** (arranca Claude) y vuelve a **Activas**:
+   - Filtro A aparece **entera**, con «Revisión de PAGOS» aunque no corra;
+   - en **Inactivas**, Filtro A ya no está.
+5. Mira los tres números:
+   - Activas + Inactivas = Todas;
+   - cada número coincide con las tarjetas que se ven al elegir esa opción (la coordinadora cuenta como una tarjeta).
+6. Una categoría sin sesiones, o sin ninguna que pase el filtro, no aparece con «Activas» ni con «Inactivas». Con «Todas» sí, como antes.
+7. **Se guarda:**
+   - con **Activas** elegida, cierra la app (cmd+q) y ábrela: sigue en **Activas**;
+   - en una terminal, `$L config get sidebar_filter` dice `active`;
+   - `$L config set sidebar_filter all`: en unos 3 s la barra vuelve a **Todas**.
+
+- [ ] PASA  - [ ] FALLA
+
+### 2. «Abierta en otro lado» cuenta como activa
+
+1. En la app, cierra **jefa** (clic derecho → Cerrar), con el filtro en **Activas**. Filtro A desaparece.
+2. En otra terminal: `$L open filtro-a/jefa`.
+3. En unos 3 s:
+   - la tarjeta de jefa dice «open elsewhere»;
+   - **Filtro A vuelve a aparecer entera** en Activas.
+4. Sal de ese Claude externo (`/exit`). En unos 3 s, Filtro A sale de Activas.
+
+- [ ] PASA  - [ ] FALLA
+
+### 3. Filtro de texto
+
+Con el filtro en **Todas**:
+
+1. Pulsa **cmd+f**: el cursor queda en el campo de búsqueda de la barra.
+2. Escribe `REVISION`:
+   - queda solo «Revisión de PAGOS»;
+   - encima, **jefa atenuada** como cabecera, aunque no coincida;
+   - Filtro B desaparece.
+3. Borra y escribe `pagos`: lo mismo. Borra y escribe `revision-p`: también, porque busca en el slug.
+4. Escribe `filtro`: **ninguna** sesión, porque el nombre de la categoría no cuenta. La barra dice «Ninguna sesión coincide.».
+5. **Se combina con el estado:** escribe `o` con **Activas** (jefa abierta). Solo aparecen las activas que tengan una «o», y cambia al pasar a **Inactivas**.
+6. **Esc** vacía el campo y devuelve el teclado a la terminal: lo que escribas después va a la terminal, no al campo.
+7. **Categoría plegada:**
+   - pliega Filtro A (clic en su nombre) y escribe `notas`: Filtro A se **despliega** mientras haya texto;
+   - pulsa Esc: Filtro A vuelve a estar **plegada**.
+8. **Teclado:**
+   - escribe `revision` y pulsa **cmd+alt+↓** varias veces: solo va a «Revisión de PAGOS» y **se salta a jefa**, la atenuada;
+   - vacía el campo, elige **Activas** y repite: recorre solo las tarjetas visibles, sin entrar en sesiones ocultas.
+9. **Visualización → Buscar en la barra lateral** hace lo mismo que cmd+f.
+
+- [ ] PASA  - [ ] FALLA
+
+### 4. Tema a mano
+
+1. En el menú **Visualización → Tema** hay **Sistema, Claro y Oscuro**, con una marca en el que está en uso: «Sistema» si nunca lo cambiaste.
+2. Abre Ajustes (cmd+,) y déjalos abiertos. El tema es la **tercera fila**: «Tema» con Sistema / Claro / Oscuro.
+3. Elige **Visualización → Tema → Claro**:
+   - **toda la app cambia al momento**, sin reiniciar: barra lateral, terminales, franja del título y barra de estado;
+   - la ventana de Ajustes cambia también, y marca **Claro**;
+   - al abrir otra vez el menú, la marca está en **Claro**.
+4. En Ajustes, elige **Oscuro**: la app cambia al momento y la marca del menú pasa a **Oscuro**.
+5. Elige **Sistema** y cambia la apariencia de macOS (Ajustes del Sistema → Apariencia): la app la sigue.
+6. En una terminal, `$L config set theme light`: en unos 3 s la app cambia y el menú marca **Claro**.
+
+- [ ] PASA  - [ ] FALLA
+
+### 5. Idioma
+
+1. En Ajustes cambia el idioma a English:
+   - «All · Active · Inactive»;
+   - el campo dice «Find a session (⌘F)»;
+   - el menú dice **View → Theme** (System, Light, Dark) y **Find in Sidebar**.
+2. Vuelve a Español: todo vuelve a «Todas · Activas · Inactivas», «Buscar una sesión (⌘F)» y **Visualización → Tema**.
+
+- [ ] PASA  - [ ] FALLA
+
+### 6. Ronda de correcciones del 3D
+
+Con las categorías de prueba del principio.
+
+1. **El plegado no cambia mientras se busca:**
+   - con Filtro A desplegada, escribe `notas` en la búsqueda y haz clic en el nombre «FILTRO A»: no pasa nada;
+   - el menú de la categoría (clic derecho) no ofrece «Contraer» mientras hay texto;
+   - pulsa Esc: Filtro A sigue **desplegada**.
+2. **Enter en la búsqueda:**
+   - escribe `consola` y pulsa Enter: se abre «consola» y el teclado vuelve a su terminal;
+   - escribe `zzz` y pulsa Enter: no pasa nada.
+3. **Atajos con la búsqueda enfocada:** pulsa cmd+f y, sin salir del campo, prueba cmd+t, cmd+d, cmd+w y cmd+1. Cada uno hace lo de siempre en el área de trabajo.
+4. **cmd+f con algo abierto:**
+   - abre la paleta (cmd+p) y pulsa cmd+f: la paleta se cierra y el cursor queda en la búsqueda;
+   - repite con el menú de una tarjeta abierto (clic derecho): el menú se cierra.
+5. **Recorrer con «Inactivas»:**
+   - elige Inactivas, ve a una sesión de shell detenida con cmd+alt+↓ (arranca y sale de la barra), y pulsa cmd+alt+↓ otra vez;
+   - debe ir a la **siguiente** que se ve después de donde estaba, no saltar al principio ni al final.
+6. **Desplazamiento:**
+   - con muchas sesiones, para que la barra tenga desplazamiento, enfoca una de abajo;
+   - elige un filtro que la oculte, sube la barra hasta arriba y vuelve a **Todas**: la barra baja hasta la sesión en foco.
+7. **Espacios:** escribe `revisión   de` (con varios espacios): encuentra «Revisión de PAGOS».
+8. **Con el spike** (build del paso 3 del Bloque 3C): con una página abierta y enfocada, pulsa cmd+f. Lo que escribas va a la búsqueda de la barra, no a la página.
+
+- [ ] PASA  - [ ] FALLA

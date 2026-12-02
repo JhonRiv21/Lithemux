@@ -42,6 +42,12 @@ impl Status {
                 | Status::Running
         )
     }
+
+    /// Whether its program is alive, here or elsewhere: what the filter of
+    /// the sidebar calls active (PLAN §3.8).
+    pub fn is_active(&self) -> bool {
+        self.is_live() || matches!(self, Status::Closing | Status::OpenElsewhere(_))
+    }
 }
 
 /// What a session shows, on its card and on its tab in a panel. One

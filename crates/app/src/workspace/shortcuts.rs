@@ -6,7 +6,7 @@ use lithemux_core::modules::workspace::Axis;
 
 use super::view::Workspace;
 
-pub(super) const CONTEXT: &str = "Workspace";
+pub(crate) const CONTEXT: &str = "Workspace";
 
 actions!(
     workspace,

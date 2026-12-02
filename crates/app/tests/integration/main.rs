@@ -19,3 +19,4 @@ mod sidebar_actions_test;
 mod smoke_test;
 mod support;
 mod text_rendering_test;
+mod theme_choice_test;

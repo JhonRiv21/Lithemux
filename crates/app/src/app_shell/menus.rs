@@ -3,8 +3,10 @@
 //! keyboard can ask for too.
 
 use gpui::{App, KeyBinding, Menu, MenuItem, OsAction, actions};
+use lithemux_core::modules::settings::ThemeChoice;
 
-use super::session_keys::{GoToSession, NextSession, PreviousSession, SessionMenu};
+use super::session_keys::{FindSession, GoToSession, NextSession, PreviousSession, SessionMenu};
+use super::theme_menu::theme_submenu;
 use crate::edit_actions::{Copy, Paste};
 use crate::i18n::Texts;
 use crate::workspace::shortcuts::{
@@ -33,9 +35,9 @@ pub fn bind_keys(cx: &mut App) {
     ]);
 }
 
-/// Sets the menus, in the language of `texts`. Called again when the
-/// language changes.
-pub fn set_menus(cx: &mut App, texts: &Texts) {
+/// Sets the menus, in the language of `texts`, with the theme in use
+/// checked. Called again when either changes.
+pub fn set_menus(cx: &mut App, texts: &Texts, theme: ThemeChoice) {
     let text = |key: &str| texts.get(&format!("menu_bar.{key}"));
     cx.set_menus(vec![
         // The first one is the app's own menu, whatever its name.
@@ -52,7 +54,7 @@ pub fn set_menus(cx: &mut App, texts: &Texts) {
             MenuItem::os_action(text("copy"), Copy, OsAction::Copy),
             MenuItem::os_action(text("paste"), Paste, OsAction::Paste),
         ]),
-        Menu::new(text("view")).items(view_items(&text)),
+        Menu::new(text("view")).items(view_items(&text, theme)),
         Menu::new(text("window")).items(vec![
             MenuItem::action(text("minimize"), Minimize),
             MenuItem::action(text("zoom"), Zoom),
@@ -74,9 +76,12 @@ fn app_items(text: &dyn Fn(&str) -> String) -> Vec<MenuItem> {
     ]
 }
 
-fn view_items(text: &dyn Fn(&str) -> String) -> Vec<MenuItem> {
+fn view_items(text: &dyn Fn(&str) -> String, theme: ThemeChoice) -> Vec<MenuItem> {
     vec![
+        theme_submenu(text, theme),
+        MenuItem::separator(),
         MenuItem::action(text("go_to_session"), GoToSession),
+        MenuItem::action(text("find_session"), FindSession),
         MenuItem::action(text("next_session"), NextSession),
         MenuItem::action(text("previous_session"), PreviousSession),
         MenuItem::action(text("session_menu"), SessionMenu),

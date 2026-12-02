@@ -10,6 +10,8 @@ pub enum SettingKey {
     FontSize,
     Theme,
     VersionCheckHours,
+    /// What the sidebar shows: every session, the active ones or the rest.
+    SidebarFilter,
     /// Written by the launcher, not by the user: the `claude` the
     /// interactive shell reported last.
     LastClaudePath,
@@ -28,6 +30,7 @@ impl SettingKey {
             SettingKey::FontSize => "font_size",
             SettingKey::Theme => "theme",
             SettingKey::VersionCheckHours => "version_check_hours",
+            SettingKey::SidebarFilter => "sidebar_filter",
             SettingKey::LastClaudePath => "last_claude_path",
         }
     }

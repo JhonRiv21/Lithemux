@@ -75,9 +75,25 @@ pub fn card_menu(card: &Card) -> Vec<MenuItem> {
     items
 }
 
-pub fn category_menu(group: &Group) -> Vec<MenuItem> {
+/// A click on a category's name: folds or unfolds it. While the sidebar
+/// searches, a category shows open whatever its stored fold, so nothing
+/// is done: that fold is not changed unseen (audit of 3D).
+pub fn fold_command(group: &Group, searching: bool) -> Option<MenuCommand> {
+    (!searching).then(|| MenuCommand::SetCollapsed(group.category_id.clone(), !group.collapsed))
+}
+
+/// The menu of a category; while searching, without the fold entry.
+pub fn category_menu(group: &Group, searching: bool) -> Vec<MenuItem> {
     let id = || group.category_id.clone();
-    vec![
+    let fold = fold_command(group, searching).map(|command| {
+        let label = if group.collapsed {
+            "menu.expand"
+        } else {
+            "menu.collapse"
+        };
+        item(label, command)
+    });
+    let mut entries = vec![
         item(
             "menu.new_claude_session",
             MenuCommand::NewSession(id(), Profile::Claude),
@@ -92,15 +108,13 @@ pub fn category_menu(group: &Group) -> Vec<MenuItem> {
         } else {
             item("menu.notify_on", MenuCommand::SetNotify(id(), true))
         },
-        if group.collapsed {
-            item("menu.expand", MenuCommand::SetCollapsed(id(), false))
-        } else {
-            item("menu.collapse", MenuCommand::SetCollapsed(id(), true))
-        },
         item("menu.move_up", MenuCommand::ShiftCategory(id(), -1)),
         item("menu.move_down", MenuCommand::ShiftCategory(id(), 1)),
         item("menu.delete", MenuCommand::DeleteCategory(id())),
-    ]
+    ];
+    // The fold goes where it always was, after «Sound when done».
+    entries.splice(4..4, fold);
+    entries
 }
 
 /// The entry the keyboard highlights after ↑ (-1) or ↓ (1), going round. The

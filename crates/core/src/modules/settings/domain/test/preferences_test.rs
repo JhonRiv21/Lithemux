@@ -78,3 +78,20 @@ fn a_claude_path_stored_wrong_is_shown_as_stored() {
         assert_eq!(preferences.claude_path.as_deref(), Some(stored));
     }
 }
+
+// PLAN §3.8: the filter of the sidebar is kept in the settings; with none
+// chosen, or one stored wrong, the sidebar shows every session.
+#[test]
+fn the_sidebar_filter_is_kept_and_starts_showing_everything() {
+    use crate::modules::settings::domain::preferences::SidebarFilter;
+    assert_eq!(from(&[]).sidebar_filter, SidebarFilter::All);
+    for (stored, kept) in [
+        ("all", SidebarFilter::All),
+        ("active", SidebarFilter::Active),
+        ("inactive", SidebarFilter::Inactive),
+        ("sleeping", SidebarFilter::All),
+    ] {
+        let preferences = from(&[(SettingKey::SidebarFilter, stored)]);
+        assert_eq!(preferences.sidebar_filter, kept, "{stored}");
+    }
+}

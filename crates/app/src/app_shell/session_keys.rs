@@ -7,7 +7,13 @@ use gpui::{App, KeyBinding, actions};
 
 actions!(
     lithemux,
-    [GoToSession, NextSession, PreviousSession, SessionMenu]
+    [
+        GoToSession,
+        NextSession,
+        PreviousSession,
+        SessionMenu,
+        FindSession
+    ]
 );
 
 pub fn bind_keys(cx: &mut App) {
@@ -16,5 +22,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("cmd-alt-down", NextSession, None),
         KeyBinding::new("cmd-alt-up", PreviousSession, None),
         KeyBinding::new("cmd-shift-m", SessionMenu, None),
+        // The search of the sidebar (PLAN §3.8).
+        KeyBinding::new("cmd-f", FindSession, None),
     ]);
 }

@@ -26,6 +26,39 @@ pub enum ThemeChoice {
     System,
 }
 
+impl ThemeChoice {
+    /// As stored in the settings.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            ThemeChoice::Light => "light",
+            ThemeChoice::Dark => "dark",
+            ThemeChoice::System => "system",
+        }
+    }
+}
+
+/// Which sessions the sidebar shows (PLAN §3.8).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SidebarFilter {
+    #[default]
+    All,
+    /// Those whose program is alive, wherever it runs.
+    Active,
+    /// Hibernated or closed.
+    Inactive,
+}
+
+impl SidebarFilter {
+    /// As stored in the settings.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            SidebarFilter::All => "all",
+            SidebarFilter::Active => "active",
+            SidebarFilter::Inactive => "inactive",
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Preferences {
     pub language: InterfaceLanguage,
@@ -43,6 +76,7 @@ pub struct Preferences {
     pub theme: ThemeChoice,
     /// How often the installed `claude` is asked for its version.
     pub version_check_hours: i64,
+    pub sidebar_filter: SidebarFilter,
 }
 
 impl Default for Preferences {
@@ -58,6 +92,7 @@ impl Default for Preferences {
             claude_path: None,
             theme: ThemeChoice::System,
             version_check_hours: DEFAULT_VERSION_CHECK_HOURS,
+            sidebar_filter: SidebarFilter::All,
         }
     }
 }
@@ -97,6 +132,11 @@ impl Preferences {
                 Some("light") => ThemeChoice::Light,
                 Some("dark") => ThemeChoice::Dark,
                 _ => ThemeChoice::System,
+            },
+            sidebar_filter: match valid(SettingKey::SidebarFilter).as_deref() {
+                Some("active") => SidebarFilter::Active,
+                Some("inactive") => SidebarFilter::Inactive,
+                _ => SidebarFilter::All,
             },
         }
     }

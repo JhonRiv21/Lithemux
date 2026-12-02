@@ -29,6 +29,10 @@ pub use domain::messaging_name::messaging_name;
 pub use domain::profile::Profile;
 pub use domain::session::{NewSession, Session};
 pub use domain::session_ref::SessionRef;
+pub use domain::sidebar_filter_policy::{
+    CategoryView, FilterCounts, Listed, ListedCategory, SidebarView, Visibility, filter_counts,
+    is_searching, sidebar_view, visibility,
+};
 pub use domain::state::State;
 pub use error::SessionError;
 pub use infrastructure::sqlite_session_repository::SqliteSessionRepository;

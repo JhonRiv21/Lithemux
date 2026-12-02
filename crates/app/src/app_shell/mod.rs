@@ -14,6 +14,7 @@ mod refresh;
 mod run;
 mod session_keys;
 mod shown_memory;
+pub mod theme_menu;
 pub mod title_bar;
 pub mod tooltip;
 pub mod window;

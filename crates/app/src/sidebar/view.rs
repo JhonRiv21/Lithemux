@@ -9,10 +9,13 @@ use gpui::{
 };
 use lithemux_core::platform::process::local_page::open_local_page;
 
+use super::filter::{counts, filtered};
 use super::form::Form;
 use super::menu::{MenuCommand, MenuItem, card_menu};
+use super::reveal::reveal;
 use crate::app_shell::live::Live;
 use crate::i18n::Texts;
+use crate::text_field::TextField;
 use crate::theme;
 use crate::workspace::Workspace;
 
@@ -42,18 +45,33 @@ pub struct Sidebar {
     pub(super) scroll: ScrollHandle,
     /// The session the list last scrolled to.
     revealed: Option<String>,
+    /// The search by name (cmd+f), and what it has, as last seen.
+    pub(super) search: Entity<TextField>,
+    pub(super) search_text: String,
 }
 
 impl Sidebar {
-    pub fn new(live: Entity<Live>, workspace: Entity<Workspace>, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        live: Entity<Live>,
+        workspace: Entity<Workspace>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         cx.observe(&live, |this, live, cx| {
             // The language may have changed.
-            this.texts = Rc::clone(&live.read(cx).texts);
+            let texts = Rc::clone(&live.read(cx).texts);
+            if texts.language() != this.texts.language() {
+                let placeholder = texts.get("sidebar.search");
+                this.search
+                    .update(cx, |field, cx| field.set_placeholder(placeholder, cx));
+            }
+            this.texts = texts;
             cx.notify();
         })
         .detach();
         cx.observe(&workspace, |_, _, cx| cx.notify()).detach();
         let texts = Rc::clone(&live.read(cx).texts);
+        let search = Self::search_field(&texts, window, cx);
         Sidebar {
             live,
             workspace,
@@ -63,6 +81,8 @@ impl Sidebar {
             form: None,
             scroll: ScrollHandle::new(),
             revealed: None,
+            search,
+            search_text: String::new(),
         }
     }
 
@@ -116,7 +136,7 @@ impl Sidebar {
         cx.notify();
     }
 
-    fn give_back_the_keyboard(&self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn give_back_the_keyboard(&self, window: &mut Window, cx: &mut Context<Self>) {
         self.workspace.update(cx, |workspace, cx| {
             workspace.focus_what_is_shown(window, cx)
         });
@@ -200,10 +220,12 @@ impl Sidebar {
 
 impl Render for Sidebar {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let (tree, notice) = {
+        let (whole, notice, chosen) = {
             let live = self.live.read(cx);
-            (live.tree(), live.notice.clone())
+            let chosen = live.preferences().sidebar_filter;
+            (live.tree(), live.notice.clone(), chosen)
         };
+        let tree = filtered(&whole, chosen, &self.search_text);
         let in_focus = self
             .workspace
             .read(cx)
@@ -211,13 +233,13 @@ impl Render for Sidebar {
             .map(str::to_string);
         let (list, at) = self.render_list(&tree, in_focus.as_deref(), cx);
         // A session that comes into focus, by the keyboard, the palette or
-        // a click, is scrolled into view once.
-        if in_focus != self.revealed {
-            if let Some(at) = at {
-                self.scroll.scroll_to_item(at);
-            }
-            self.revealed = in_focus;
+        // a click, is scrolled into view once, and again if it shows after
+        // a filter hid it.
+        let (scroll, revealed) = reveal(in_focus.as_deref(), self.revealed.as_deref(), at);
+        if let Some(at) = scroll {
+            self.scroll.scroll_to_item(at);
         }
+        self.revealed = revealed;
         div()
             .flex()
             .flex_col()
@@ -228,6 +250,7 @@ impl Render for Sidebar {
             .border_r_1()
             .border_color(rgb(theme::colors().border))
             .text_color(rgb(theme::colors().text))
+            .child(self.render_filters(counts(&whole), chosen, cx))
             .child(list)
             .when_some(notice, |sidebar, notice| {
                 sidebar.child(

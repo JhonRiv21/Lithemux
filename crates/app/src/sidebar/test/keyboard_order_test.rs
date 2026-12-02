@@ -19,6 +19,7 @@ fn card(id: &str) -> Card {
         is_pinned: false,
         keep_alive: false,
         is_shell: false,
+        dimmed: false,
     }
 }
 
