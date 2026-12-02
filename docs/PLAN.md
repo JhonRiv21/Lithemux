@@ -524,7 +524,9 @@ Se ejecuta en **cuatro bloques**, cada uno con su checklist de cierre, su audito
 3. **3C:** el spike de la §3.7, con su propia decisión go/no-go;
 4. **3D:** §3.8, filtro de la barra lateral y tema a mano (agregado el 1-dic-2026).
 
-Pendiente de la Fase 2: el criterio 4 (reiniciar el Mac). Lo hace Jhon cuando le convenga; si falla, el arreglo entra en el bloque que esté en curso.
+Criterio 4 de la Fase 2 (reiniciar el Mac): **cerrado el 2-dic-2026 por simulación**, a pedido de Jhon, que no quiere reiniciar otra vez. Los locks son `flock`, que el kernel suelta al morir el proceso; para lithemux, un reinicio equivale a matar la app y sus hijos de golpe (`kill -9`) más los pids que quedan escritos en los locks y que el sistema recicla. Con el `.app` del commit 83b2c69 y un home de prueba:
+- las sesiones de Claude que estaban trabajando, idle o esperando quedan hibernadas; la visible se reanuda con `--resume <id>` y las terminales se abren limpias;
+- **hallazgo:** si el lock de una sesión guarda un pid que el sistema le dio a otro proceso vivo (se probó con el del Dock), `settle_what_was_left_running` la toma por ajena y la deja en `idle` sin proceso. Se corrige sola en el siguiente arranque, porque ese arranque vacía el lock. El arreglo va en el bloque 3E.
 
 - **3.1 Aviso al terminar** (rediseñado el 22-nov-2026 a pedido de Jhon; reemplaza las notificaciones nativas y D-53):
   1. **Un sonido simple** cuando una sesión que corre en la app termina un turno (`Stop`) y **no está a la vista**. «A la vista» significa en la pestaña visible y con la ventana activa. Usa un sonido del sistema vía `afplay`, sin banners ni `osascript`. Se apaga por categoría y suena como mucho una vez cada 2 s.
@@ -574,6 +576,26 @@ Pendiente de la Fase 2: el criterio 4 (reiniciar el Mac). Lo hace Jhon cuando le
   - Pruebas desde la especificación: la política de filtrado es pura (domain) y cubre la coordinadora activa, la hibernada, la categoría sin coordinadora, «abierta en otro lado», el texto con tildes y la combinación de los dos filtros.
 - **3.6** Panic hook que escribe en `<home>/logs/app.log` (rotado), sin enviar nada. Smoke test automatizado del ciclo: crear sesión → abrir → hibernar → reanudar.
 - **Cierre:** checklist de CI, reporte de la fase, **detente y reporta.**
+
+**Estado al 2-dic-2026.** 3A, 3B, 3C y 3D están en `main` (3D = 83b2c69). La planificadora hizo las pruebas con la app real del 3C (pasos 3 a 5) y del 3D (pasos 1 a 6): todo pasa, salvo el 4.5 (cambiar el aspecto de macOS), que queda para Jhon. «Abierta en otro lado» tarda unos 10 s en aparecer, no 3 s; la guía `F3-prueba-manual.md` se corrige. El spike del navegador es **GO**: latencia de tecleo con mediana 1,17 ms sin el feature, 1,08 ms con el feature y 1,38 ms con una página abierta (p95 2,45 / 2,56 / 2,35 ms).
+
+- **3E Empaquetado y arreglo del reinicio** (siguiente bloque):
+  1. **`.app` instalable.** Un script `scripts/bundle.sh` que:
+     - compila en release los tres binarios (sin `webview-spike`);
+     - arma `lithemux.app` con `lithemux-app` como ejecutable y `lithemux-hook` y `lithemux` a su lado en `Contents/MacOS` (el hook se busca junto al binario que corre);
+     - genera `AppIcon.icns` desde `assets/icon/AppIcon-1024.png` con `sips` e `iconutil`;
+     - escribe un `Info.plist` con `CFBundleIdentifier` `dev.lithemux.app`, nombre `lithemux`, versión de `Cargo.toml` y el hash corto del commit como `CFBundleVersion`;
+     - firma ad hoc (`codesign -s -`);
+     - con `--install`, copia a `/Applications`, enlaza `~/.local/bin/lithemux` al CLI del bundle (el contexto de la coordinadora usa `lithemux status`) y registra la app con `lsregister`.
+
+     La planificadora ya armó uno a mano el 2-dic-2026 y está instalado; el script lo reemplaza. `README` bilingüe con cómo instalar.
+  2. **Pid reciclado al arrancar.** Antes de dar una sesión por ajena, comprobar que el proceso de ese pid sea de verdad un `claude` de esa conversación, con el mismo lector de líneas de comando que usa «abierta en otro lado». Si es otro proceso, la sesión se hiberna como las demás. Pruebas desde la especificación: pid vivo de otro programa, pid de un `claude` de otra conversación y pid del `claude` correcto.
+  3. **Guía de pruebas:** en `F3-prueba-manual.md`, paso 2 del 3D, cambiar «3 s» por «unos 10 s».
+- **Navegador completo:** se planifica como bloque aparte después del 3E, y Jhon decide ahí si el `unsafe` se queda. Debe cubrir lo que dejaron las pruebas del spike:
+  - desde la pestaña del navegador, cmd+N hacia la pestaña que está elegida debajo no hace nada;
+  - la etiqueta del botón ◎ se dibuja detrás de la página;
+  - verificar a mano que cmd+a selecciona dentro de la página;
+  - la escala con varias pantallas no se probó.
 
 ## Fase 4 — Extensiones y Windows (se planifica en detalle al llegar)
 
