@@ -1128,3 +1128,192 @@ Corrida después del último cambio de código; después solo cambió el reporte
 ### Lo que necesita a Jhon y a la planificadora
 
 - **Bloque 3E** de `F3-prueba-manual.md`, reescrito: cerrar la app antes de `--install` (y ver que se detiene si está abierta), la versión de revisión, el rechazo de un nombre ajeno y el pid reciclado con un home de prueba.
+
+## Bloque 3H · Navegador completo
+
+*2026-12-02/03, de noche, en la rama `feat/navegador` (worktree `~/Personal/lithemux-navegador`). Las tres decisiones de Jhon van con la recomendación de la planificadora como valor por defecto, en D-74 a D-76, marcadas «pendiente de confirmar por Jhon». Sin commit: todo queda en stage.*
+
+### Paso 1 · De spike a producto
+
+- **Crate y módulo:** `crates/webview-spike` → `crates/webview` (`lithemux-webview`), y `browser_spike/` → `browser/`.
+- **Sin feature:** desapareció `webview-spike`. El navegador entra en todo build de macOS, y el release enlaza WebKit.
+  - La CI ya no tiene los pasos del spike, y el checklist ya no corre Clippy ni las pruebas dos veces.
+  - Los `cfg` que quedan son solo `target_os = "macos"`.
+- **Separación:** `pane_browser.rs` se partió en:
+  - `browser/state.rs` (estado) y `browser/page.rs` (la página de WebKit), sin acceso a `Workspace`;
+  - `workspace/browser_tab.rs` (acciones), `workspace/browser_view.rs` (vista) y `workspace/browser_measure.rs` (temporizadores de medición, ahora con variables `LITHEMUX_BROWSER_*`).
+- **De vuelta a privado:**
+  - los campos `layout`, `texts`, `notice`, `browsers` y `browser_clicks`, y `changed`, vuelven a `pub(super)`;
+  - la paleta y la ventana usan dos métodos públicos nuevos: `cover_the_pages` y `take_the_keyboard_from_the_pages`.
+- **Lints y H-002** cubren `crates/webview`: el test del manifiesto y la exclusión de H-002 apuntan a la ruta nueva.
+- **Checklist:** fmt, clippy 0, test 865/0 (las 4 del estado del spike ahora corren siempre), deny ok, lint-findings sin hallazgos, release con WebKit enlazado.
+- **Medido para la decisión 3,** con el release, un `LITHEMUX_HOME` temporal, `about:blank` y sin enviar entrada:
+  - con una página abierta hay tres procesos de WebKit: WebContent (unos 29 MB), Networking (13 MB) y GPU (27 MB);
+  - al cerrarla terminan WebContent y Networking, y el GPU (unos 20 MB) sigue hasta que sale la app.
+
+### Paso 2 · La pestaña en `pane.tabs` y en la disposición guardada
+
+- **`core`:**
+  - una página es una pestaña más del panel, con un id `page-<n>` que no se repite y que nunca tiene forma de UUID de sesión (`page_tab.rs`);
+  - su URL vive en la disposición (`pages`, con `#[serde(default)]`), que se guarda como JSON. No hizo falta migración: una disposición de antes se lee igual;
+  - `open_page`, `page_url`, `set_page_url` y `visible_pages` están en `layout_pages.rs`;
+  - mover, reordenar y cerrar siguen siendo las mismas operaciones;
+  - `active_session` y `visible_sessions` dejan fuera las páginas, así que lo que corre, despierta o marca leídas las sesiones no las ve;
+  - `close_pane` devuelve solo sesiones, y `keep_sessions` conserva las páginas y descarta una pestaña de página sin URL.
+- **La app:**
+  - `Browsers` guarda las páginas por pestaña. Una página se crea la primera vez que su pestaña se muestra (la carga diferida del arranque sale de aquí), sigue con su pestaña adonde se mueva sin recargarse, se va al cerrarla y solo está en pantalla mientras su pestaña es la visible;
+  - la pestaña de página se pinta como la de sesión, con ◎ en lugar del punto de estado, y su título es el de la página, con la URL como respaldo;
+  - un solo canal lleva los eventos de cada página: clic, título, carga con su dirección, ventana nueva, descarga, navegación rechazada y atajos.
+- **Pruebas:**
+  - `core`, `page_tab_test.rs` (10). Vi fallar 9 por aserción contra esqueletos; la de cerrar el panel pasaba con ellos;
+  - app, `browser/test/state_test.rs` (7, reescrita): carga diferida, mover sin recargar, cerrar, mostrar solo la visible, tapar y devolver el teclado, reintentar lo que no se pudo crear y el título;
+  - app, `address_policy_test.rs` (7), adelantada del paso 3, porque la página ya decide adónde puede ir;
+  - no pude ver fallar las de la app contra un esqueleto: la app no compila con la API vieja a medias. **Vistas fallar por mutación:**
+    - no soltar la página al cerrar;
+    - mostrarla siempre;
+    - quitar la regla de `:3000`;
+    - aceptar cualquier esquema.
+    Cinco pruebas fallaron, y todo se restauró.
+- **Checklist:** fmt, clippy 0, test 885/0, deny ok, lint-findings sin hallazgos, release con WebKit. `layout.rs` pasaba de 300 líneas y las páginas se fueron a `layout_pages.rs`.
+
+### Pasos 3 a 6 · Barra, abrir, zoom y lo que dejó el spike
+
+Los cerré con un solo checklist: seguí escribiendo el paso 4 mientras corría el del paso 3, así que ese no valía por separado.
+
+- **Barra (paso 3):**
+  - ← → con su estado (`can_go_back`/`can_go_forward`), ⟳ o ✕ según cargue, el campo de dirección y ↗ para abrir en el sistema (`workspace/browser_bar.rs`, `browser_view.rs`);
+  - un `TextField` por pestaña de página: al enfocarlo, la página devuelve el teclado de AppKit; Enter pasa por `address_of`; Esc vuelve a la dirección de la página;
+  - el campo sigue a la página mientras no se escribe en él.
+- **Abrir (paso 4):**
+  - `cmd+shift+B` (también en Archivo) y ◎ abren `about:blank` con el teclado en la dirección;
+  - el clic en un puerto la abre en el panel de su sesión, y `cmd+clic` en el sistema;
+  - `_blank` y `window.open` abren pestaña nueva;
+  - las descargas van al sistema;
+  - otros esquemas se rechazan con un aviso (D-77).
+- **Carga diferida y zoom (paso 5):**
+  - la carga diferida sale del paso 2;
+  - zoom por página con `cmd+=`, `cmd+-` y `cmd+0`, también en Visualización, por niveles (`zoom_policy`).
+- **Lo del spike (paso 6):**
+  - `cmd+1…9` desde la página, reenviados por su script de inicio;
+  - los tooltips del área de trabajo ocultan las páginas mientras están (`tooltip::over_pages`);
+  - `in_whole_points` compensa el redondeo de `set_bounds`;
+  - `cmd+a` y las dos pantallas quedan para la guía.
+
+**Pruebas nuevas:**
+- `zoom_policy_test` (3);
+- `place_policy_test` (2);
+- `shortcuts_test` (+1, `cmd+shift+B`).
+
+**Vistas fallar por mutación:** el zoom sin tope (`zoom_stops_at_its_limits`) y el redondeo con `round` (`the_page_covers_its_whole_area_in_whole_points`); todo se restauró.
+
+**Sin test, por no haber arnés de gpui:** la barra, el foco del campo, los menús con la página enfocada, el reenvío de `cmd+N` y los tooltips. Van en la guía (Bloque 3H).
+
+**Medido con el release** (un `LITHEMUX_HOME` temporal, sin enviar entrada, muestras cada 10 s durante 2 min):
+
+| | Procesos de WebKit nuevos | Sockets de red de la app o de esos procesos |
+|---|---|---|
+| Sin páginas | 0 | 0 |
+| Con `about:blank` | 3 | 0 |
+
+Sin rastro en `~/Library/WebKit`, `~/Library/Caches`, `~/Library/HTTPStorages` ni `~/Library/Containers`. Al cerrar la página queda solo el proceso GPU (D-76). Para la red usé `lsof`, no `nettop`: la prueba de 2 min con `nettop` sigue en la guía.
+
+### Checklist de cierre
+
+Corrida después del último cambio de código; después solo cambiaron documentos:
+
+| Paso | Resultado |
+|---|---|
+| `cargo fmt --all --check` | limpio |
+| `cargo clippy --all-targets -- -D warnings` | 0 errores, 0 avisos |
+| `cargo test` | 891 pasan, 0 fallan (eran 861 en `main`) |
+| `cargo build --release` | compila, y enlaza WebKit, como pide el bloque |
+| `cargo deny check` | advisories, bans, licenses y sources ok |
+| `scripts/lint-findings` | 12 reglas, 829 archivos, sin hallazgos |
+| `unsafe` | solo `detached.rs` y `crates/webview/src/configuration.rs` |
+| `unwrap`/`expect` en código nuevo de producción | ninguno |
+| Tamaños | ningún archivo en stage de `src/` con más de 300 líneas |
+| `.githooks/pre-commit` | pasa sobre el stage |
+
+### Desviaciones y riesgos
+
+- **Los esquemas que no son web se rechazan, no se abren con el sistema.** El plan dejaba las dos salidas, y abrir uno con el sistema desde una página es un riesgo (D-77).
+- **Los tooltips del área de trabajo ocultan las páginas** mientras están. Puede verse como un parpadeo al pasar el puntero por la barra; la otra salida del plan era colocarlos fuera, y gpui no deja elegir dónde van.
+- **El proceso GPU de WebKit sigue vivo** tras cerrar la última página, unos 20 MB. No hay API pública para terminarlo (D-76).
+- **El zoom no se guarda,** y `cmd+=` depende de la tecla `=` de cada distribución (D-38).
+- **La línea de medio punto:** la página puede montarse medio punto sobre el borde del panel.
+
+### Lo que necesita a Jhon y a la planificadora
+
+- **Decidir D-74, D-75 y D-76.** Están implementadas con la recomendación como valor por defecto.
+- **El `.app` de revisión** desde el worktree, y los pasos 1 a 6 del Bloque 3H de `F3-prueba-manual.md`.
+
+## Ronda de correcciones del bloque 3H (seguridad)
+
+*2026-12-03. Tras la auditoría independiente, que comprobó con páginas de sonda dos bloqueantes de seguridad. D-74 y D-77 actualizadas. Sin reglas H nuevas: los hallazgos no llegaron a un commit. Sin commit: todo queda en stage.*
+
+### Correcciones
+
+| # | Qué | Cómo |
+|---|---|---|
+| 1 | `window.open` sin gesto (bloqueante) | `setJavaScriptCanOpenWindowsAutomatically(false)` en el bloque `unsafe` que ya existía. La app solo abre pestañas desde la página a la vista, como mucho una por segundo |
+| 2 | El IPC confiaba en cualquier página (bloqueante) | El clic cuenta solo con la página a la vista, sin nada encima y con el puntero dentro de su último sitio; además, `webview` exige un botón del ratón pulsado (`pressedMouseButtons`). Las teclas reenviadas, solo de la página a la vista con el teclado. `message_of` acepta solo `click` y `key:cmd-1…9` |
+| 3 | Descargas | Ya no se abren solas: un aviso con «Abrir en tu navegador» e «Ignorar», solo desde la página a la vista con el teclado, como mucho uno cada 2 s |
+| 4 | `about:srcdoc`, `blob:`, `data:` | `may_load`, más amplio que `may_open`, para lo que cargan los marcos; sin aviso. El aviso de lo rechazado solo sale de la página a la vista |
+| 5 | Clic en un `iframe` | El script corre en todos los marcos, escucha en `window` con captura y habla con `window.webkit.messageHandlers.ipc` |
+| 6 | `cmd+a`, `x`, `z`, `shift+z` | Deshacer, Rehacer, Cortar y Seleccionar todo como `os_action` en Edición, con sus atajos. La terminal y los campos no hacen nada con ellos, como antes |
+| 7 | `nettop` y los procesos XPC | La guía mide también los pids de `com.apple.WebKit.*`, con `nettop` y `lsof -i` |
+| 8 | Tooltips | `TooltipWatch`, por cuadros: un tooltip cuenta solo mientras su vista vive y se dibujó en el cuadro anterior, así que no puede quedar pegado. Solo se oculta la página con la que se cruza su área, y el teclado no se mueve |
+| 9 | Carga pegada | Detener apaga el indicador. **No hecho:** el aviso de una carga que falla, porque `wry` no informa los fallos (D-77) |
+| 10 | Foco tras un clic | `window.focus(&self.focus_handle)`: el campo de dirección suelta las teclas |
+| 11 | Menores | Todos: ↗ apagado sin `http(s)`; `devbox:3000`, `[::1]:3000` y `LOCALHOST`; el puerto reutiliza su pestaña; 2 s entre intentos de crear una página; `open` de `page.rs`, `render_page_bar` y `handle` por debajo de 50 líneas; los ganchos `LITHEMUX_BROWSER_*` en D-77; sin el `async-channel` duplicado |
+
+### Pruebas nuevas (+19, 910/0)
+
+- `browser/test/page_events_test.rs` (7):
+  - una página que no está a la vista no puede quedarse con el teclado;
+  - un clic fuera de su área no cuenta;
+  - una página sin sitio no recibe clics;
+  - solo la página con el teclado reenvía teclas;
+  - las pestañas, solo a la vista y no en ráfaga;
+  - las descargas, solo de la página en uso;
+  - el tooltip oculta solo la página sobre la que cae.
+- `state_test` (cambiada): los reintentos esperan 2 s.
+- `address_policy_test` (+2): `host:puerto` y lo que puede cargar un marco.
+- `place_policy_test` (+3): `contains`, `overlaps` y `tooltip_area`.
+- `app_shell/test/tooltip_test.rs` (3): cuenta mientras se dibuja y vive; deja de contar si no se dibuja; no se desbalancea.
+- `webview/src/test/message_test.rs` (2): `message_of`.
+- `core`:
+  - `local_page_test` (1): `open_in_the_browser` rechaza `file:`, esquemas de app y mayúsculas raras. Solo los rechazos, porque una aceptación abriría el navegador;
+  - `page_tab_test` (+1): una página en un panel de una división cuya sesión se borra, el análogo de D-67.
+
+**Vistas fallar por mutación** (puestas a propósito y restauradas):
+- el clic sin la comprobación del área;
+- las teclas sin la del teclado;
+- las pestañas y descargas sin límite;
+- el tooltip sin la marca de cuadro;
+- `message_of` aceptando `cmd-0`.
+
+Fallaron seis pruebas.
+
+**Sin test, por no haber arnés de gpui ni de WebKit:**
+- `setJavaScriptCanOpenWindowsAutomatically`;
+- `pressedMouseButtons`;
+- el script en los `iframe`;
+- el aviso de la descarga;
+- los `os_action`.
+
+Van en la guía: Bloque 3H, paso 4b nuevo.
+
+### Riesgos
+
+- **Un clic muy rápido** cuyo mensaje llegue después de soltar el botón no se cuenta, y el panel no pasa a ser el enfocado (D-77).
+- **El área del tooltip es una estimación** bajo el puntero, de 360 × 64 puntos.
+- **`render_card`** (barra lateral) sigue con 51 líneas, como ya estaba en `HEAD`.
+
+### Segunda ronda (reauditoría: APTO)
+
+- **Teclas reenviadas:** `webview` solo las informa con la tecla ⌘ pulsada (`NSEvent::modifierFlags_class`, API segura). La decisión, junto con la del clic, es pura (`message::heard`), y su prueba la vi fallar al quitar la condición.
+- **Descarga ofrecida:** la primera se queda hasta abrirla o ignorarla.
+- **Guarda de procesos:** dejaba pasar la tecla ⌘ solo si se escribía de otra forma. Ahora acepta la ruta exacta `NSEventModifierFlags::Command`, con un ejemplo bueno y uno malo nuevos (D-77).
+- **Pendientes de la prueba manual,** en D-77 y en la guía: el clic en un panel no enfocado seguido de `cmd+w`, el tooltip volteado junto al borde derecho y el ✕ pegado si una carga falla.
+- **Checklist,** después del último cambio de código: fmt, clippy 0, test 911/0, deny ok, lint-findings sin hallazgos, release con WebKit, pre-commit ok, `unsafe` sin cambios.

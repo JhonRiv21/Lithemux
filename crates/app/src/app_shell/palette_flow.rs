@@ -81,12 +81,13 @@ impl MainWindow {
     }
 
     /// cmd+f: what covers the window closes first, and a page of the
-    /// browser spike gives the keyboard back, as when the palette opens.
+    /// browser gives the keyboard back, as when the palette opens.
     fn find_in_the_sidebar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.palette = None;
-        #[cfg(all(feature = "webview-spike", target_os = "macos"))]
-        self.workspace
-            .update(cx, |workspace, _| workspace.browsers.focus(None));
+        #[cfg(target_os = "macos")]
+        self.workspace.update(cx, |workspace, _| {
+            workspace.take_the_keyboard_from_the_pages()
+        });
         self.sidebar
             .update(cx, |sidebar, cx| sidebar.focus_search(window, cx));
         cx.notify();

@@ -1,7 +1,7 @@
 //! What the user does to the workspace: open, split, close, move.
 
 use gpui::{Context, Window};
-use lithemux_core::modules::workspace::Axis;
+use lithemux_core::modules::workspace::{Axis, is_page_tab};
 
 use super::start_policy::starts_when_shown;
 use super::view::Workspace;
@@ -74,9 +74,12 @@ impl Workspace {
         self.changed(window, cx);
     }
 
-    /// Closes the tab and ends the session's program.
+    /// Closes the tab: a session's ends its program, a page's takes the
+    /// page away (PLAN §3H).
     pub fn close_tab(&mut self, session_id: &str, window: &mut Window, cx: &mut Context<Self>) {
-        self.live.update(cx, |live, cx| live.close(session_id, cx));
+        if !is_page_tab(session_id) {
+            self.live.update(cx, |live, cx| live.close(session_id, cx));
+        }
         self.layout.close_tab(session_id);
         self.changed(window, cx);
     }
@@ -104,10 +107,6 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        #[cfg(all(feature = "webview-spike", target_os = "macos"))]
-        if let Some(pane) = self.layout.pane_of(session_id) {
-            self.browsers.choose(pane, false);
-        }
         self.layout.select_tab(session_id);
         self.changed(window, cx);
     }

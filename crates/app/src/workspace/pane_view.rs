@@ -65,7 +65,9 @@ impl Workspace {
             .rounded_sm()
             .text_sm()
             .text_color(rgb(theme::colors().text_muted))
-            .tooltip(crate::app_shell::tooltip::text(self.texts.get(label_key)))
+            .tooltip(crate::app_shell::tooltip::over_pages(
+                self.texts.get(label_key),
+            ))
             .child(glyph)
     }
 
@@ -110,9 +112,12 @@ impl Workspace {
     }
 
     fn render_content(&self, pane: &Pane, cx: &mut Context<Self>) -> AnyElement {
-        #[cfg(all(feature = "webview-spike", target_os = "macos"))]
-        if let Some(page) = self.render_browser_content(pane.id) {
-            return page;
+        #[cfg(target_os = "macos")]
+        if let Some(tab) = pane
+            .active_tab()
+            .filter(|tab| lithemux_core::modules::workspace::is_page_tab(tab))
+        {
+            return self.render_page_content(tab, cx);
         }
         let content = div().flex().flex_col().flex_1().min_h_0();
         let Some(session_id) = pane.active_session() else {
@@ -188,15 +193,14 @@ impl Workspace {
     }
 }
 
-/// What the browser button says: reserved, or what it does with the spike.
-#[cfg(not(all(feature = "webview-spike", target_os = "macos")))]
+/// What the browser button says: what it does, or, off macOS, reserved.
+#[cfg(not(target_os = "macos"))]
 const BROWSER_LABEL: &str = "workspace.browser";
-#[cfg(all(feature = "webview-spike", target_os = "macos"))]
+#[cfg(target_os = "macos")]
 const BROWSER_LABEL: &str = "workspace.browser_open";
 
-/// Reserved for the browser pane (PLAN §3.7): there, and off, unless the
-/// spike is built in.
-#[cfg(not(all(feature = "webview-spike", target_os = "macos")))]
+/// Off macOS there is no browser tab: the button is there, and off.
+#[cfg(not(target_os = "macos"))]
 fn browser_button(
     button: Stateful<gpui::Div>,
     _: u32,
@@ -205,7 +209,7 @@ fn browser_button(
     button.opacity(0.35)
 }
 
-#[cfg(all(feature = "webview-spike", target_os = "macos"))]
+#[cfg(target_os = "macos")]
 fn browser_button(
     button: Stateful<gpui::Div>,
     pane_id: u32,

@@ -1,9 +1,16 @@
 //! The workspace: up to four panes in a split tree, each with tabs. The
 //! layout itself is `core`'s (`modules::workspace`), kept in the database.
 //! `view` is the entity, `changes` what the user does to it, `shortcuts` the
-//! keyboard and `lifecycle` the sleep and waking of the sessions; `start_policy` and `read_policy` are its decisions, without
-//! gpui; `split_view`, `pane_view`, `tab_view` and `tab_drag` paint it.
+//! keyboard and `lifecycle` the sleep and waking of the sessions;
+//! `start_policy` and `read_policy` are its decisions, without gpui;
+//! `split_view`, `pane_view`, `tab_view` and `tab_drag` paint it. The
+//! browser tab (PLAN §3H) is `browser_tab`, `browser_bar`, `browser_view`
+//! and `browser_measure`.
 
+mod browser_bar;
+mod browser_measure;
+mod browser_tab;
+mod browser_view;
 mod changes;
 mod lifecycle;
 mod pane_view;

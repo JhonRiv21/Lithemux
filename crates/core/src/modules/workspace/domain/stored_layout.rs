@@ -14,6 +14,9 @@ pub fn to_stored(layout: &Layout) -> String {
 pub fn from_stored(stored: &str) -> Option<Layout> {
     let mut layout: Layout = serde_json::from_str(stored).ok()?;
     layout.root.clamp_shares();
+    // A page tab without its address is dropped, and an address without
+    // its tab is forgotten.
+    layout.keep_sessions(|_| true);
     is_consistent(&layout).then_some(layout)
 }
 

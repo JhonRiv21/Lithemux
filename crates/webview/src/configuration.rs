@@ -1,5 +1,5 @@
-//! The single place of this crate allowed to use `unsafe` (D-64, spike
-//! only): every method of `objc2-web-kit` 0.3 is an `unsafe fn`.
+//! The single place of this crate allowed to use `unsafe` (D-64, D-74):
+//! every method of `objc2-web-kit` 0.3 is an `unsafe fn`.
 #![allow(unsafe_code)]
 
 use objc2::MainThreadMarker;
@@ -7,7 +7,10 @@ use objc2::rc::Retained;
 use objc2_web_kit::{WKWebViewConfiguration, WKWebsiteDataStore};
 
 /// What the page keeps lives in memory and goes with it; the fraudulent
-/// website warning asks the network on its own, so it can be turned off.
+/// website warning asks the network on its own, so it can be turned off;
+/// and a script may not open windows by itself: a `window.open` without a
+/// click of the user is refused by WebKit (on macOS it allows it by
+/// default).
 pub fn configuration(
     mtm: MainThreadMarker,
     fraud_warning: bool,
@@ -18,9 +21,9 @@ pub fn configuration(
     unsafe {
         let configuration = WKWebViewConfiguration::new(mtm);
         configuration.setWebsiteDataStore(&WKWebsiteDataStore::nonPersistentDataStore(mtm));
-        configuration
-            .preferences()
-            .setFraudulentWebsiteWarningEnabled(fraud_warning);
+        let preferences = configuration.preferences();
+        preferences.setFraudulentWebsiteWarningEnabled(fraud_warning);
+        preferences.setJavaScriptCanOpenWindowsAutomatically(false);
         configuration
     }
 }

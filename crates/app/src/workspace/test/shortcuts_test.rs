@@ -139,3 +139,9 @@ fn no_shortcut_combines_shift_with_a_key_that_is_not_a_letter() {
         }
     }
 }
+
+// PLAN §3H: «`cmd+shift+B` y el botón ◎ abren una pestaña en blanco».
+#[test]
+fn command_shift_b_opens_a_browser_tab() {
+    assert!(runs(&pressed("b", command_shift()), "NewBrowserTab"));
+}

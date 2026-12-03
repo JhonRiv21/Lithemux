@@ -3,3 +3,4 @@
 mod elsewhere_test;
 mod shown_memory_test;
 mod theme_menu_test;
+mod tooltip_test;

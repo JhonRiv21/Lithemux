@@ -142,6 +142,24 @@ impl Sidebar {
         });
     }
 
+    pub(super) fn open_port_in_a_tab(
+        &mut self,
+        session: &str,
+        port: u16,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        #[cfg(target_os = "macos")]
+        self.workspace.update(cx, |workspace, cx| {
+            workspace.open_port_of(session, port, window, cx);
+        });
+        #[cfg(not(target_os = "macos"))]
+        {
+            let _ = (session, window);
+            self.open_port(port, cx);
+        }
+    }
+
     pub(super) fn open_port(&mut self, port: u16, cx: &mut Context<Self>) {
         if let Err(error) = open_local_page(port) {
             self.live.update(cx, |live, cx| {

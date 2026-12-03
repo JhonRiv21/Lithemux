@@ -1439,3 +1439,101 @@ Borrar desde la barra lateral no cambia: pide confirmación, cierra el programa 
   - **Límites:**
     - un `claude` que cambió de conversación por dentro (`/clear`, `/resume`; D-60) sigue nombrando la vieja en su línea de comando. Si quedó huérfano, la sesión se hiberna aunque ese proceso siga vivo;
     - con un `claude_path` cuyo programa no se llama `claude` (un envoltorio con otro nombre), su línea de comando no se reconoce como de `claude`, y un huérfano real tampoco: la sesión se hiberna.
+
+## D-74 · El `unsafe` de `configuration.rs` se queda — pendiente de confirmar por Jhon
+
+*2026-12-03, bloque 3H. Recomendación de la planificadora, implementada como valor por defecto.*
+
+- **Qué:** `crates/webview/src/configuration.rs` sigue siendo la única excepción de `unsafe` del crate (H-002), y apaga el aviso de sitios fraudulentos (Safe Browsing) de WebKit.
+- **Por qué:** con ese aviso encendido, WebKit consulta a Apple al navegar, y eso rompe el principio de cero red propia.
+- **Además, en el mismo bloque** (auditoría del 3H, 1): `setJavaScriptCanOpenWindowsAutomatically(false)`. En macOS el valor por defecto es sí, y una página podía abrir pestañas sin un clic del usuario. No hace falta un `unsafe` nuevo, pero el bloque ya no es solo del aviso: si Jhon quita el `unsafe`, esta protección queda solo en el filtro de la app.
+- **Cambiarlo es barato:**
+  - para encender el aviso basta con que la configuración lo pida, porque `FraudWarning` ya es un parámetro de `Page::open` (hoy sale de `LITHEMUX_BROWSER_FRAUD_WARNING=on`, solo para medir);
+  - quitar el `unsafe` del todo es borrar ese archivo y dejar que `wry` use su configuración por defecto, que guarda en disco y tiene el aviso encendido.
+
+## D-75 · Lo que guarda la página sigue en memoria — pendiente de confirmar por Jhon
+
+*2026-12-03, bloque 3H. Recomendación de la planificadora, implementada como valor por defecto.*
+
+- **Qué:** como en D-65, cada página usa `WKWebsiteDataStore.nonPersistentDataStore`. Cookies, sesiones y caché se pierden al cerrar la página o la app. En la disposición solo se guarda la URL de cada pestaña.
+- **Cambiarlo es barato:**
+  - la elección vive en una sola línea de `configuration.rs`;
+  - la alternativa es `dataStoreForIdentifier` (macOS 14+), que guarda en `~/Library/WebKit`, fuera del `LITHEMUX_HOME`. Con ella, el criterio 3 de la §3H («sin rastro en disco») dejaría de cumplirse.
+
+## D-76 · Los procesos de WebKit al cerrar la última página — pendiente de confirmar por Jhon
+
+*2026-12-03, bloque 3H.*
+
+- **Medido** con el release, un `LITHEMUX_HOME` temporal, `about:blank` y sin enviar entrada:
+  - **con una página** hay tres procesos: WebContent (unos 29 MB), Networking (13 MB) y GPU (27 MB);
+  - **al cerrarla** terminan solos WebContent y Networking. El de GPU (unos 20 MB) sigue hasta que sale la app;
+  - **sin páginas abiertas** no hay ninguno (criterio 5).
+- **El plan suponía «unos cientos de MB» vivos hasta salir.** No es así: con el almacén en memoria por página (D-75), soltar la última página ya termina lo grueso.
+- **El proceso GPU:** WebKit no tiene una API pública para terminarlo. Haría falta API privada, o más `unsafe`, y no lo hice. Queda así hasta que Jhon decida.
+- **Cambiarlo** sería añadir esa terminación en `Browsers::follow` cuando no queda ninguna página.
+
+## D-77 · La forma de la pestaña de navegador
+
+*2026-12-03, bloque 3H.*
+
+- **Una pestaña más del panel:**
+  - vive en `pane.tabs` con un id `page-<n>`, que nunca tiene forma de UUID de sesión, y su URL en la disposición guardada (`pages`, JSON, sin migración);
+  - se mueve, se reordena y se cierra con las mismas operaciones que una de sesión;
+  - las partes que tratan con sesiones (`active_session`, `visible_sessions`, `close_pane`) dejan fuera las páginas.
+- **Carga diferida.** `Browsers::follow` crea la página la primera vez que su pestaña se muestra. Al arrancar, las pestañas guardadas vuelven con su URL sin levantar WebKit hasta que una se ve. Al moverla, la página es la misma y no se recarga.
+- **Eventos de la página.** Llegan por un solo canal: clic, título, carga con su dirección (que se guarda), ventana nueva, descarga, navegación rechazada y atajos. Todos vienen de los delegados de WebKit y de su manejador de mensajes, sin red.
+- **Adónde puede ir una página.** Solo a `http`, `https` y `about:blank` (`address_policy::may_open`), por un enlace, por sí misma o desde la barra.
+  - Cualquier otro esquema se **rechaza con un aviso**; no se abre con el sistema. Abrir `file:` o un esquema de app desde una página sería un riesgo, y el plan dejaba elegir entre las dos salidas.
+  - `target=_blank` y `window.open` abren una pestaña nueva en el mismo panel.
+  - Las descargas se le pasan al navegador del sistema con `open_in_the_browser`, que solo acepta `http` y `https`.
+- **La dirección** (`address_of`) completa `localhost:3000`, `:3000` y `127.0.0.1:8080` a `http://`. Un nombre con punto es un host, y un texto sin esquema ni punto va a `http://localhost/…`. No hay buscador.
+- **El teclado mientras la página lo tiene:**
+  - AppKit le da las teclas a la página, no a gpui. Por eso `cmd+shift+B` y el zoom (`cmd+=`, `cmd+-`, `cmd+0`) también están en los menús: AppKit atiende un atajo de menú antes que la página;
+  - `cmd+1…9`, que no tienen menú, los reenvía a la app un script de inicio de la página, por el manejador de mensajes. Así `cmd+N` desde la página va a la pestaña N, incluida la de sesión que estaba debajo (pendiente del spike).
+- **El zoom** es por página, por los niveles de `zoom_policy`, y no se guarda.
+- **Tooltips.** Los de la barra de pestañas, los botones del panel y la barra de la página se cuentan mientras están en pantalla (`tooltip::over_pages`), y las páginas se ocultan mientras haya uno, como con la paleta. Los de la barra lateral no ocultan nada, porque casi nunca caen sobre una página.
+- **Medio punto.** `set_bounds` redondea a puntos enteros, así que la página se coloca cubriendo su área hasta el punto siguiente (`place_policy::in_whole_points`). Puede montarse medio punto sobre el borde del panel, pero no deja ver una línea de la ventana.
+- **El puerto de una tarjeta.** El clic lo abre en una pestaña del panel de esa sesión, o del enfocado si la sesión no tiene pestaña; `cmd+clic` lo abre en el navegador del sistema.
+
+### D-77, ronda de seguridad (auditoría del 3H)
+
+La auditoría comprobó con páginas de sonda que cualquier página podía abrir pestañas sin un clic, quedarse con el teclado y abrir descargas en el navegador del sistema. Cualquier script de una página, aunque esté oculta o en un `iframe`, puede publicar lo mismo que el script de la app. Por eso **cada pedido se compara con lo que la app ve** (`browser/requests.rs`):
+
+- **Clic:**
+  - cuenta solo si la página está a la vista, nada la tapa y el puntero está dentro del último sitio donde se colocó (`Kept.place`), porque una página no puede mover el puntero;
+  - además, `webview` solo lo informa si en ese momento hay un botón del ratón pulsado (`NSEvent::pressedMouseButtons`, API segura). Sin eso, una página bajo el puntero quieto podía mandar «click» cada 200 ms y quitarle el teclado a una terminal mientras Jhon escribía;
+  - **el costo:** un clic tan rápido que el mensaje llegue después de soltar el botón no se cuenta, y el panel no pasa a ser el enfocado.
+- **Teclas reenviadas (`cmd+1…9`):** solo de la página a la vista que tiene el teclado.
+- **Pestañas nuevas:**
+  - WebKit ya no deja abrir ventanas sin un gesto (D-74);
+  - la app, además, solo las abre desde la página a la vista, como mucho una por segundo.
+- **Descargas:**
+  - ya no se abren solas. Se ofrecen en un aviso con «Abrir en tu navegador» e «Ignorar», y solo se abren con ese clic;
+  - el aviso solo sale desde la página a la vista que tiene el teclado, como mucho uno cada 2 s.
+- **Lo que puede cargar un marco** (`may_load`) es más amplio que lo que abre la barra (`may_open`): además de `http`, `https` y `about:blank`, `about:srcdoc`, `blob:` y `data:`. Se quedan en la caja de arena de la página y nunca llegan al sistema. El aviso de una navegación rechazada solo sale de la página a la vista.
+- **El script de la app** corre en todos los marcos, escucha en `window` con captura y habla con el manejador de WebKit directamente, porque `window.ipc` solo existe en el marco principal. Así, un clic dentro de un `iframe` también enfoca el panel de la página, y `cmd+w` no cierra la pestaña de otro panel.
+- **Tras un clic en la página,** gpui deja el foco en el área de trabajo, así que el campo de dirección suelta las teclas.
+- **Edición:** Deshacer, Rehacer, Cortar y Seleccionar todo entran al menú como acciones estándar de AppKit (`os_action`), con sus atajos, y la página las recibe. La terminal y los campos no hacen nada con ellas, como antes.
+- **Tooltips.**
+  - Antes un contador ocultaba todas las páginas, y podía quedar pegado si gpui no soltaba la vista.
+  - Ahora `TooltipWatch` da un tooltip por visible solo si su vista vive y se dibujó en el cuadro anterior; uno que deja de dibujarse deja de contar al cuadro siguiente.
+  - Solo se oculta la página con la que se cruza el área estimada del tooltip, bajo el puntero, y el teclado no se mueve.
+- **Otros:**
+  - Detener apaga el estado de carga;
+  - ↗ se apaga si la dirección no es `http(s)`;
+  - `devbox:3000`, `[::1]:3000` y `LOCALHOST` son hosts;
+  - el clic en un puerto reutiliza la pestaña del mismo panel con esa dirección;
+  - una página que no se pudo crear espera 2 s antes de otro intento, en lugar de reintentar en cada cuadro.
+- **Lo que no se pudo:** avisar cuando una carga falla. `wry` 0.57 no informa los fallos de navegación (solo inicio y fin), y hacerlo exigiría un delegado propio de WebKit, es decir más `unsafe`. Detener la carga apaga el indicador.
+- **Ganchos de medición en el release.** `LITHEMUX_BROWSER_OPEN`, `LITHEMUX_BROWSER_URL`, `LITHEMUX_BROWSER_CLOSE_AFTER`, `LITHEMUX_BROWSER_QUIT_AFTER` y `LITHEMUX_BROWSER_FRAUD_WARNING` siguen en el binario, para medir procesos y red sin enviar entrada.
+  - Solo los lee quien lanza la app con esas variables: `open` y el Dock no pasan variables, así que no los activa una página ni otro usuario;
+  - `FRAUD_WARNING=on` es el único que enciende algo que habla con Apple, y solo para medirlo.
+
+**Segunda ronda (reauditoría del 3H, APTO):**
+- **Teclas reenviadas:** `webview` solo las informa si la tecla ⌘ está pulsada en ese momento (`NSEvent::modifierFlags_class`, API segura), como hace con el clic y el botón del ratón. La decisión es pura (`message::heard`) y tiene prueba. Sin esto, la página con el teclado podía mandar `key:cmd-N` sin que se pulsara nada y pasar a una pestaña de sesión, y lo escrito caía en esa terminal.
+- **La guarda de procesos** (`tests/guards/process_spawning.rs`) marcaba `NSEventModifierFlags::Command`, la tecla ⌘ de AppKit, como si nombrara el constructor de procesos. Ahora deja pasar solo esa ruta exacta. Un `Command` suelto, importado o con alias se sigue marcando, y lo prueban dos ejemplos nuevos: uno bueno, con la bandera, y uno malo, con la bandera junto a un `std::process::Command`.
+- **Descarga ofrecida:** la primera oferta se queda hasta que se abre o se ignora. Una página no puede cambiar su dirección justo antes del clic.
+- **Pendientes de la prueba manual:**
+  - si `window.mouse_position()` está vieja, o si `pressedMouseButtons` es global, un clic en la página de un panel no enfocado seguido de `cmd+w` debe cerrar la pestaña de ESE panel;
+  - `tooltip_area` cuando gpui voltea el tooltip junto al borde derecho (botón ↗);
+  - el ✕ que queda pegado si una carga falla (`wry` no informa los fallos).

@@ -3,7 +3,7 @@
 //! else the two types that can start a process may not even be named: not
 //! imported, not aliased, not written as a path.
 
-use super::tokens::tokens_of;
+use super::tokens::{Kind, Token, tokens_of};
 
 /// `std::process::Command` and `portable_pty::CommandBuilder`. Nothing else
 /// in the workspace's production code may carry these names.
@@ -44,13 +44,23 @@ pub fn mentions_of_a_process_builder(file: &str, source: &str) -> Vec<Mention> {
     };
     tokens
         .iter()
-        .filter_map(|token| {
+        .enumerate()
+        .filter_map(|(index, token)| {
             let name = token.ident()?;
-            PROCESS_BUILDERS
-                .contains(&name)
-                .then(|| mention(token.line, name))
+            let is_a_builder =
+                PROCESS_BUILDERS.contains(&name) && !is_a_modifier_flag(&tokens, index);
+            is_a_builder.then(|| mention(token.line, name))
         })
         .collect()
+}
+
+/// AppKit's `NSEventModifierFlags::Command`, the command key (PLAN §3H), is
+/// named like the process builder and starts nothing. Only that exact path
+/// is let through: `Command` alone, imported or aliased is still a mention.
+fn is_a_modifier_flag(tokens: &[Token], index: usize) -> bool {
+    index >= 2
+        && tokens[index - 1].kind == Kind::PathSeparator
+        && tokens[index - 2].ident() == Some("NSEventModifierFlags")
 }
 
 fn words_of(text: &str) -> impl Iterator<Item = (usize, &str)> {

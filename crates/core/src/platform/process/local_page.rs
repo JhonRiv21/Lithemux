@@ -18,6 +18,19 @@ pub fn open_local_page(port: u16) -> io::Result<()> {
     hand_to_the_system(local_page_url(port).as_ref())
 }
 
+/// Shows a web address in the user's default browser (PLAN §3H). Only
+/// `http` and `https`: `open` would also open files and apps.
+pub fn open_in_the_browser(url: &str) -> io::Result<()> {
+    let is_web = url.starts_with("http://") || url.starts_with("https://");
+    if !is_web {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "only http and https addresses go to the browser",
+        ));
+    }
+    hand_to_the_system(url.as_ref())
+}
+
 /// Shows a folder in the Finder.
 pub fn open_folder(folder: &Path) -> io::Result<()> {
     hand_to_the_system(folder.as_os_str())

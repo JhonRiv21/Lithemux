@@ -2,6 +2,8 @@
 
 use gpui::{AnyElement, Context, Div, ElementId, SharedString, Stateful, div, prelude::*, px, rgb};
 use lithemux_core::modules::workspace::Pane;
+#[cfg(target_os = "macos")]
+use lithemux_core::modules::workspace::is_page_tab;
 
 use super::tab_drag::TabDrag;
 use super::view::Workspace;
@@ -13,11 +15,13 @@ const TAB_BAR_HEIGHT: f32 = 30.0;
 /// Room for the dot, a few letters with their ellipsis, and the close mark.
 const MIN_TAB_WIDTH: f32 = 96.0;
 
-/// What a tab needs from its session.
+/// What a tab needs from its session, or from its page (PLAN §3H).
 pub(super) struct TabInfo {
+    /// The tab's id: a session's, or a page's.
     pub session_id: String,
     pub title: SharedString,
     pub status: Status,
+    pub is_page: bool,
 }
 
 pub(super) fn id_of(kind: &str, pane: u32, name: &str) -> ElementId {
@@ -50,15 +54,11 @@ fn tab_frame(pane_id: u32, session_id: &str, is_shown: bool) -> Stateful<Div> {
 }
 
 impl Workspace {
-    /// The pane shows its browser tab instead of a session (PLAN §3.7 spike).
-    pub(crate) fn shows_browser(&self, _pane: u32) -> bool {
-        #[cfg(all(feature = "webview-spike", target_os = "macos"))]
-        return self.browsers.is_chosen(_pane);
-        #[cfg(not(all(feature = "webview-spike", target_os = "macos")))]
-        false
-    }
-
     pub(super) fn tab_info(&self, session_id: &str, cx: &Context<Self>) -> TabInfo {
+        #[cfg(target_os = "macos")]
+        if is_page_tab(session_id) {
+            return self.page_tab_info(session_id);
+        }
         let live = self.live.read(cx);
         let session = live.session(session_id);
         TabInfo {
@@ -70,6 +70,7 @@ impl Workspace {
             status: session.map_or(Status::NotRunning, |session| {
                 session_status(&|id| live.shown_phase(id), session)
             }),
+            is_page: false,
         }
     }
 
@@ -78,11 +79,9 @@ impl Workspace {
         let mut tabs = Vec::new();
         for (index, session_id) in pane.tabs.iter().enumerate() {
             let info = self.tab_info(session_id, cx);
-            let is_shown = index == pane.active && !self.shows_browser(pane_id);
+            let is_shown = index == pane.active;
             tabs.push(self.render_tab(pane_id, index, is_shown, info, cx));
         }
-        #[cfg(all(feature = "webview-spike", target_os = "macos"))]
-        tabs.extend(self.render_browser_tab(pane_id, cx));
         div()
             .flex()
             .flex_none()
@@ -132,13 +131,18 @@ impl Workspace {
                 }
                 cx.stop_propagation();
             }))
-            .child(
+            .child(if info.is_page {
+                div()
+                    .flex_none()
+                    .text_color(rgb(theme::colors().accent))
+                    .child("◎")
+            } else {
                 div()
                     .flex_none()
                     .size(px(7.0))
                     .rounded_full()
-                    .bg(rgb(status_color(&info.status))),
-            )
+                    .bg(rgb(status_color(&info.status)))
+            })
             .child(div().flex_1().min_w_0().truncate().child(info.title))
             .child(self.render_close_button(pane_id, &info.session_id, cx))
             .into_any_element()
@@ -166,7 +170,7 @@ impl Workspace {
                 this.close_tab(&to_close, window, cx);
                 cx.stop_propagation();
             }))
-            .tooltip(crate::app_shell::tooltip::text(
+            .tooltip(crate::app_shell::tooltip::over_pages(
                 self.texts.get("workspace.close_tab"),
             ))
             .child("×")

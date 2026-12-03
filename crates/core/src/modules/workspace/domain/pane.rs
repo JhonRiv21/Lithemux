@@ -1,6 +1,9 @@
 use serde::{Deserialize, Serialize};
 
-/// A pane and its tabs. A tab is a session, named by its id.
+use crate::modules::workspace::domain::page_tab::is_page_tab;
+
+/// A pane and its tabs. A tab is a session, named by its id, or a page
+/// (PLAN §3H), named by an id of its own.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Pane {
     pub id: u32,
@@ -18,8 +21,14 @@ impl Pane {
         }
     }
 
-    pub fn active_session(&self) -> Option<&str> {
+    /// The tab on show: a session or a page.
+    pub fn active_tab(&self) -> Option<&str> {
         self.tabs.get(self.active).map(String::as_str)
+    }
+
+    /// The session on show; none while a page is.
+    pub fn active_session(&self) -> Option<&str> {
+        self.active_tab().filter(|tab| !is_page_tab(tab))
     }
 
     pub(super) fn position(&self, session: &str) -> Option<usize> {

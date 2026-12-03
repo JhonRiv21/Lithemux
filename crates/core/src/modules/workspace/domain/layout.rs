@@ -1,8 +1,11 @@
 //! The workspace: up to four panes in a split tree, each with its tabs.
 //! Pure state; the app paints it and the database keeps it.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
+use crate::modules::workspace::domain::page_tab::is_page_tab;
 use crate::modules::workspace::domain::pane::Pane;
 use crate::modules::workspace::domain::split_tree::{Axis, Node};
 use crate::modules::workspace::error::WorkspaceError;
@@ -19,6 +22,12 @@ pub struct Layout {
     /// A layout saved before it existed starts from the ids it has.
     #[serde(default)]
     pub(super) last_id: u32,
+    /// The address of each page tab (PLAN §3H), by its id.
+    #[serde(default)]
+    pub(super) pages: BTreeMap<String, String>,
+    /// The highest page number given, never given again.
+    #[serde(default)]
+    pub(super) last_page: u32,
 }
 
 impl Layout {
@@ -28,6 +37,8 @@ impl Layout {
             panes: vec![Pane::empty(1)],
             active_pane: 1,
             last_id: 1,
+            pages: BTreeMap::new(),
+            last_page: 0,
         }
     }
 
@@ -66,7 +77,7 @@ impl Layout {
             .map(|pane| pane.id)
     }
 
-    fn pane_mut(&mut self, id: u32) -> Option<&mut Pane> {
+    pub(super) fn pane_mut(&mut self, id: u32) -> Option<&mut Pane> {
         self.panes.iter_mut().find(|pane| pane.id == id)
     }
 
@@ -166,27 +177,33 @@ impl Layout {
         }
     }
 
-    /// Closes the session's tab. A pane left without tabs goes too, unless
-    /// it is the only one.
-    pub fn close_tab(&mut self, session: &str) {
-        let Some(pane) = self.pane_of(session) else {
+    /// Closes the tab, a session's or a page's. A pane left without tabs
+    /// goes too, unless it is the only one.
+    pub fn close_tab(&mut self, tab: &str) {
+        let Some(pane) = self.pane_of(tab) else {
             return;
         };
         if let Some(pane) = self.pane_mut(pane) {
-            pane.remove(session);
+            pane.remove(tab);
         }
+        self.pages.remove(tab);
         self.remove_if_empty(pane);
     }
 
-    /// Closes the pane and returns the sessions that had a tab in it. The
-    /// only pane is emptied instead.
+    /// Closes the pane and returns the sessions that had a tab in it; its
+    /// pages go. The only pane is emptied instead.
     pub fn close_pane(&mut self, pane: u32) -> Vec<String> {
         let Some(closing) = self.pane_mut(pane) else {
             return Vec::new();
         };
-        let sessions = std::mem::take(&mut closing.tabs);
+        let tabs = std::mem::take(&mut closing.tabs);
         closing.active = 0;
         self.remove_if_empty(pane);
+        let (pages, sessions): (Vec<String>, Vec<String>) =
+            tabs.into_iter().partition(|tab| is_page_tab(tab));
+        for page in &pages {
+            self.pages.remove(page);
+        }
         sessions
     }
 
@@ -209,17 +226,21 @@ impl Layout {
         self.remove_if_empty(from);
     }
 
-    /// Drops the tabs of the sessions `exists` does not know. A pane of a
-    /// split that loses its last tab this way goes too.
+    /// Drops the tabs of the sessions `exists` does not know, and of pages
+    /// without an address. A pane of a split that loses its last tab this
+    /// way goes too.
     pub fn keep_sessions(&mut self, exists: impl Fn(&str) -> bool) {
+        let pages = &self.pages;
+        let kept = |tab: &str| {
+            if is_page_tab(tab) {
+                pages.contains_key(tab)
+            } else {
+                exists(tab)
+            }
+        };
         let mut emptied = Vec::new();
         for pane in &mut self.panes {
-            let gone: Vec<String> = pane
-                .tabs
-                .iter()
-                .filter(|session| !exists(session))
-                .cloned()
-                .collect();
+            let gone: Vec<String> = pane.tabs.iter().filter(|tab| !kept(tab)).cloned().collect();
             for session in &gone {
                 pane.remove(session);
             }
@@ -230,6 +251,12 @@ impl Layout {
         for pane in emptied {
             self.remove_if_empty(pane);
         }
+        let tabs: Vec<String> = self
+            .panes
+            .iter()
+            .flat_map(|pane| pane.tabs.clone())
+            .collect();
+        self.pages.retain(|page, _| tabs.contains(page));
     }
 
     fn remove_if_empty(&mut self, pane: u32) {

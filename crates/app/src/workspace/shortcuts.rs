@@ -5,6 +5,8 @@ use gpui::{App, Context, Div, KeyBinding, actions, prelude::*};
 use lithemux_core::modules::workspace::Axis;
 
 use super::view::Workspace;
+#[cfg(target_os = "macos")]
+use crate::browser::zoom_policy::{ACTUAL_SIZE, zoomed_in, zoomed_out};
 
 pub(crate) const CONTEXT: &str = "Workspace";
 
@@ -29,6 +31,10 @@ actions!(
         ShowTab7,
         ShowTab8,
         ShowTab9,
+        NewBrowserTab,
+        ZoomInPage,
+        ZoomOutPage,
+        ResetPageZoom,
     ]
 );
 
@@ -65,6 +71,13 @@ pub fn bindings() -> Vec<KeyBinding> {
         KeyBinding::new("cmd-7", ShowTab7, context),
         KeyBinding::new("cmd-8", ShowTab8, context),
         KeyBinding::new("cmd-9", ShowTab9, context),
+        // PLAN §3H. Also in the File menu: AppKit gives a menu's shortcut to
+        // the app even while a page has the keyboard.
+        KeyBinding::new("cmd-shift-b", NewBrowserTab, context),
+        // PLAN §3H, the page's zoom; in the View menu for the same reason.
+        KeyBinding::new("cmd-=", ZoomInPage, context),
+        KeyBinding::new("cmd--", ZoomOutPage, context),
+        KeyBinding::new("cmd-0", ResetPageZoom, context),
     ]
 }
 
@@ -94,13 +107,9 @@ pub(super) fn handle(root: Div, cx: &mut Context<Workspace>) -> Div {
             this.split(this.layout.active_pane().id, Axis::Vertical, window, cx);
         }))
         .on_action(cx.listener(|this, _: &CloseTab, window, cx| {
-            #[cfg(all(feature = "webview-spike", target_os = "macos"))]
-            if this.shows_browser(this.layout.active_pane().id) {
-                this.close_browser(this.layout.active_pane().id, window, cx);
-                return;
-            }
-            if let Some(session) = this.session_in_focus().map(str::to_string) {
-                this.close_tab(&session, window, cx);
+            let on_show = this.layout.active_pane().active_tab();
+            if let Some(tab) = on_show.map(str::to_string) {
+                this.close_tab(&tab, window, cx);
             }
         }))
         .on_action(cx.listener(|this, _: &ClosePane, window, cx| {
@@ -122,9 +131,29 @@ pub(super) fn handle(root: Div, cx: &mut Context<Workspace>) -> Div {
             this.layout.previous_tab();
             this.changed(window, cx);
         }));
+    let root = handle_pages(root, cx);
     show_tab_at!(
         root, cx,
         ShowTab1 => 0, ShowTab2 => 1, ShowTab3 => 2, ShowTab4 => 3, ShowTab5 => 4,
         ShowTab6 => 5, ShowTab7 => 6, ShowTab8 => 7, ShowTab9 => 8
     )
+}
+
+/// The browser tab's keys (PLAN §3H): a new one, and the zoom of the page
+/// in focus.
+fn handle_pages(root: Div, cx: &mut Context<Workspace>) -> Div {
+    let root = root.on_action(cx.listener(|this, _: &NewBrowserTab, window, cx| {
+        #[cfg(target_os = "macos")]
+        this.open_browser(this.layout.active_pane().id, window, cx);
+        #[cfg(not(target_os = "macos"))]
+        let _ = (this, window, cx);
+    }));
+    #[cfg(target_os = "macos")]
+    let root = root
+        .on_action(cx.listener(|this, _: &ZoomInPage, _, cx| this.zoom_the_page(zoomed_in, cx)))
+        .on_action(cx.listener(|this, _: &ZoomOutPage, _, cx| this.zoom_the_page(zoomed_out, cx)))
+        .on_action(
+            cx.listener(|this, _: &ResetPageZoom, _, cx| this.zoom_the_page(|_| ACTUAL_SIZE, cx)),
+        );
+    root
 }

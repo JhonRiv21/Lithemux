@@ -11,11 +11,11 @@ use lithemux_core::modules::settings::Preferences;
 use super::live::Live;
 use super::session_keys::{FindSession, GoToSession, NextSession, PreviousSession, SessionMenu};
 use super::theme_menu::theme_submenu;
-use crate::edit_actions::{Copy, Paste};
+use crate::edit_actions::{Copy, Cut, Paste, Redo, SelectAll, Undo};
 use crate::i18n::Texts;
 use crate::workspace::shortcuts::{
-    ClosePane, CloseTab, NewTerminal, NextPane, NextTab, PreviousPane, PreviousTab, SplitDown,
-    SplitRight,
+    ClosePane, CloseTab, NewBrowserTab, NewTerminal, NextPane, NextTab, PreviousPane, PreviousTab,
+    ResetPageZoom, SplitDown, SplitRight, ZoomInPage, ZoomOutPage,
 };
 
 actions!(
@@ -48,6 +48,7 @@ pub fn set_menus(cx: &mut App, texts: &Texts, preferences: &Preferences) {
         Menu::new("lithemux").items(app_items(&text)),
         Menu::new(text("file")).items(vec![
             MenuItem::action(text("new_terminal"), NewTerminal),
+            MenuItem::action(text("new_browser_tab"), NewBrowserTab),
             MenuItem::separator(),
             MenuItem::action(text("import_cmux"), ImportFromCmux),
             MenuItem::separator(),
@@ -55,8 +56,13 @@ pub fn set_menus(cx: &mut App, texts: &Texts, preferences: &Preferences) {
             MenuItem::action(text("close_pane"), ClosePane),
         ]),
         Menu::new(text("edit")).items(vec![
+            MenuItem::os_action(text("undo"), Undo, OsAction::Undo),
+            MenuItem::os_action(text("redo"), Redo, OsAction::Redo),
+            MenuItem::separator(),
+            MenuItem::os_action(text("cut"), Cut, OsAction::Cut),
             MenuItem::os_action(text("copy"), Copy, OsAction::Copy),
             MenuItem::os_action(text("paste"), Paste, OsAction::Paste),
+            MenuItem::os_action(text("select_all"), SelectAll, OsAction::SelectAll),
         ]),
         Menu::new(text("view")).items(view_items(&text, preferences)),
         Menu::new(text("window")).items(vec![
@@ -89,6 +95,10 @@ fn view_items(text: &dyn Fn(&str) -> String, preferences: &Preferences) -> Vec<M
         MenuItem::action(text("next_session"), NextSession),
         MenuItem::action(text("previous_session"), PreviousSession),
         MenuItem::action(text("session_menu"), SessionMenu),
+        MenuItem::separator(),
+        MenuItem::action(text("zoom_in_page"), ZoomInPage),
+        MenuItem::action(text("zoom_out_page"), ZoomOutPage),
+        MenuItem::action(text("reset_page_zoom"), ResetPageZoom),
         MenuItem::separator(),
         MenuItem::action(text("split_right"), SplitRight),
         MenuItem::action(text("split_down"), SplitDown),

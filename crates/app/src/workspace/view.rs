@@ -28,22 +28,28 @@ pub(super) struct Shown {
 
 pub struct Workspace {
     pub(super) live: Entity<Live>,
-    pub(crate) layout: Layout,
+    pub(super) layout: Layout,
     pub(super) shown: HashMap<String, Shown>,
-    pub(crate) texts: Rc<Texts>,
-    pub(crate) notice: Option<String>,
+    pub(super) texts: Rc<Texts>,
+    pub(super) notice: Option<String>,
     pub(super) focus_handle: FocusHandle,
     /// The save of a divider that is still being dragged. Replacing it
     /// drops the one before: only the last move is saved.
     pending_save: Option<Task<()>>,
     _lifecycle: Task<()>,
-    #[cfg(all(feature = "webview-spike", target_os = "macos"))]
-    pub(crate) browsers: crate::browser_spike::web_page::WebBrowsers,
-    /// The pages say which pane was clicked here.
-    #[cfg(all(feature = "webview-spike", target_os = "macos"))]
-    pub(crate) browser_clicks: async_channel::Sender<u32>,
-    #[cfg(all(feature = "webview-spike", target_os = "macos"))]
-    _browser_clicks: Task<()>,
+    #[cfg(target_os = "macos")]
+    pub(super) browsers: crate::browser::page::WebBrowsers,
+    /// The pages tell what they do here, with their tab.
+    #[cfg(target_os = "macos")]
+    pub(super) page_events: super::browser_tab::PageEvents,
+    #[cfg(target_os = "macos")]
+    _page_events: Task<()>,
+    /// The address field of each page tab that has been shown.
+    #[cfg(target_os = "macos")]
+    pub(super) addresses: HashMap<String, Entity<crate::text_field::TextField>>,
+    /// A download a page offered, waiting for the user's click.
+    #[cfg(target_os = "macos")]
+    pub(super) offered_download: Option<String>,
 }
 
 impl Workspace {
@@ -68,15 +74,19 @@ impl Workspace {
             async {}
         })
         .detach();
-        #[cfg(all(feature = "webview-spike", target_os = "macos"))]
-        let (browser_clicks, _browser_clicks) = Self::listen_to_page_clicks(window, cx);
+        #[cfg(target_os = "macos")]
+        let (page_events, _page_events) = Self::listen_to_the_pages(window, cx);
         Workspace {
-            #[cfg(all(feature = "webview-spike", target_os = "macos"))]
+            #[cfg(target_os = "macos")]
             browsers: Default::default(),
-            #[cfg(all(feature = "webview-spike", target_os = "macos"))]
-            browser_clicks,
-            #[cfg(all(feature = "webview-spike", target_os = "macos"))]
-            _browser_clicks,
+            #[cfg(target_os = "macos")]
+            page_events,
+            #[cfg(target_os = "macos")]
+            _page_events,
+            #[cfg(target_os = "macos")]
+            addresses: HashMap::new(),
+            #[cfg(target_os = "macos")]
+            offered_download: None,
             live,
             layout,
             shown: HashMap::new(),
@@ -110,8 +120,8 @@ impl Workspace {
         if self.layout != before {
             self.save(cx);
         }
-        #[cfg(all(feature = "webview-spike", target_os = "macos"))]
-        self.follow_the_layout();
+        #[cfg(target_os = "macos")]
+        self.follow_the_pages(window, cx);
         // What is on show may have just been hibernated, or restored.
         self.wake_what_is_seen(cx);
         if self.adopt_the_terminals(window, cx) {
@@ -186,12 +196,12 @@ impl Workspace {
         self.relaunch_the_shells(cx);
         self.follow_the_sessions(window, cx);
         self.focus_what_is_shown(window, cx);
-        #[cfg(all(feature = "webview-spike", target_os = "macos"))]
+        #[cfg(target_os = "macos")]
         self.measure_from_environment(window, cx);
     }
 
     /// After any change of tabs or panes.
-    pub(crate) fn changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.save(cx);
         self.wake_what_is_seen(cx);
         self.follow_the_sessions(window, cx);
@@ -202,14 +212,13 @@ impl Workspace {
     /// The keyboard goes to the terminal on show in the focused pane, or
     /// to the workspace itself, so that its shortcuts keep working.
     pub fn focus_what_is_shown(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        #[cfg(all(feature = "webview-spike", target_os = "macos"))]
+        #[cfg(target_os = "macos")]
         {
-            let pane = self.layout.active_pane().id;
-            if self.browsers.is_chosen(pane) {
+            if let Some(tab) = self.page_in_focus() {
                 // gpui keeps its own focus off the terminals: their keys
                 // would be taken before the page sees them.
                 window.focus(&self.focus_handle, cx);
-                self.browsers.focus(Some(pane));
+                self.browsers.focus(Some(&tab));
                 return;
             }
             self.browsers.focus(None);
@@ -249,8 +258,8 @@ impl Focusable for Workspace {
 
 impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        #[cfg(all(feature = "webview-spike", target_os = "macos"))]
-        self.follow_the_layout();
+        #[cfg(target_os = "macos")]
+        self.follow_the_pages(window, cx);
         let tree = self.render_node(&self.layout.root().clone(), window, cx);
         let notice = self.notice.clone();
         let root = div()
@@ -260,8 +269,13 @@ impl Render for Workspace {
             .flex_col()
             .size_full()
             .bg(rgb(theme::colors().window));
+        #[cfg(target_os = "macos")]
+        let offer = self.render_download_offer(cx);
+        #[cfg(not(target_os = "macos"))]
+        let offer: Option<gpui::AnyElement> = None;
         shortcuts::handle(root, cx)
             .child(div().flex_1().min_h_0().child(tree))
+            .children(offer)
             .when_some(notice, |root, notice| {
                 root.child(
                     div()

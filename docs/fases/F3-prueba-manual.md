@@ -523,3 +523,80 @@ $L/lithemux-app &
 4. Abre otra vez con `$L/lithemux-app &`: la sesión aparece **hibernada**, no en reposo.
 
 - [ ] PASA  - [ ] FALLA
+
+## Bloque 3H
+
+Navegador completo (§3H; D-74 a D-77). Rama `feat/navegador`, en el worktree `~/Personal/lithemux-navegador`. Los pasos son de la planificadora y Jhon: la ejecutora no envió teclas ni clics, y solo lanzó la app para medir procesos y red.
+
+**Antes de empezar:** arma el `.app` de revisión desde el worktree. Ten un servidor local en el `:3000` (por ejemplo `python3 -m http.server 3000`) y una sesión de shell con ese puerto en su tarjeta.
+
+### 1. Abrir
+
+- `cmd+shift+B` y el botón ◎ abren una pestaña «about:blank» con el cursor en la dirección. Funciona también con el foco en una página.
+- El clic en `:3000` de una tarjeta abre una pestaña en el panel de esa sesión, y `cmd+clic` lo abre en tu navegador.
+- Un enlace con `target=_blank` o un `window.open` abre una pestaña nueva en el mismo panel.
+- Una descarga se abre en tu navegador, no en la app.
+
+### 2. La pestaña
+
+- Se arrastra a otro panel y a otra posición como una de sesión, y la página no se recarga: si escribiste en un formulario, sigue ahí.
+- Su nombre es el título de la página, o la dirección mientras no tiene título.
+- `cmd+w` la cierra. En un panel de una división, cerrar su última pestaña cierra el panel, sea página o sesión.
+- Cierra la app con dos páginas abiertas y ábrela otra vez: las pestañas vuelven con su dirección. La que no se ve no carga hasta que la eliges; mira `ps` antes de elegirla.
+
+### 3. La barra
+
+- ← y → navegan, y se ven apagados cuando no hay adónde ir. ⟳ recarga, y es ✕ mientras carga.
+- En la dirección:
+  - `localhost:3000`, `:3000` y `127.0.0.1:3000` cargan el servidor;
+  - `docs` va a `http://localhost/docs`;
+  - `file:///etc/hosts` y `javascript:alert(1)` dan un aviso y no cargan.
+- Esc devuelve la dirección de la página, y ↗ la abre en tu navegador.
+
+### 4. Teclado y zoom
+
+- Con el foco en la página: `cmd+=`, `cmd+-` y `cmd+0` cambian su zoom, y `cmd+1` muestra la primera pestaña del panel, aunque sea una de sesión.
+- `cmd+a` selecciona dentro de la página.
+- Al hacer clic en la dirección y escribir, las letras van al campo, no a la página.
+
+### 4b. Seguridad (ronda de la auditoría)
+
+Con una página de prueba local que intente lo siguiente:
+- `setTimeout(() => window.open('/x'), 1000)` y `setInterval(() => window.open('/y'), 200)` no abren ninguna pestaña. Un botón con `onclick="window.open('/z')"` sí abre una;
+- con el puntero quieto sobre la página y escribiendo en la terminal de otro panel, un `setInterval(() => window.webkit.messageHandlers.ipc.postMessage('click'), 200)` no le quita el teclado a la terminal;
+- desde una pestaña oculta, `postMessage('key:cmd-1')` no cambia la pestaña;
+- un enlace de descarga, o un `iframe` oculto que sirve `application/octet-stream`, solo muestra el aviso «Una página quiere descargar…», y el navegador del sistema se abre solo con «Abrir en tu navegador»;
+- un `iframe` con `srcdoc` o `data:` se ve sin avisos, y un clic dentro de él enfoca el panel de la página: `cmd+w` cierra la página, no la terminal de otro panel;
+- dentro de la página: `cmd+a`, `cmd+x`, `cmd+z` y `cmd+shift+z`; en la terminal hacen lo mismo que antes, es decir nada;
+- con el teclado en la página, `setInterval(() => window.webkit.messageHandlers.ipc.postMessage('key:cmd-1'), 500)` no cambia de pestaña; `cmd+1` pulsado de verdad, sí;
+- con una descarga ofrecida, otra descarga de la página no cambia la dirección del aviso;
+- **pendientes de la segunda ronda (D-77):**
+  - haz clic en la página de un panel que no tenga el foco y pulsa `cmd+w` enseguida: se cierra la pestaña de ESE panel;
+  - pasa el puntero por ↗, junto al borde derecho: si gpui voltea el tooltip hacia la izquierda, anota si la página lo tapa;
+  - una dirección que no responde (`localhost:9`): anota si el ✕ queda puesto después de que la carga falle.
+
+### 5. Lo que dejó el spike
+
+- Pasa el puntero por los botones de la barra de la página: la página se oculta mientras el tooltip cae sobre ella, y el teclado sigue donde estaba. Un tooltip de la barra lateral no oculta nada. Cierra una pestaña con × con el tooltip visible: la página siguiente se ve.
+- Al borde de la página no queda una línea de medio punto. Mira con dos paneles lado a lado.
+- Si hay una segunda pantalla, arrastra la ventana entre las dos con una página abierta. Si no la hay, anota «no probado».
+
+### 6. Red, disco y procesos
+
+- **Los procesos de WebKit no son hijos de la app,** sino de `launchd`. `nettop -p` de la app no los incluye, así que hay que medirlos también:
+
+```sh
+before=$(pgrep -f com.apple.WebKit | sort)       # antes de abrir la app
+# … abre la app y una página …
+mine=$(comm -13 <(echo "$before") <(pgrep -f com.apple.WebKit | sort) | paste -sd, -)
+app=$(pgrep -f lithemux-app | head -1)
+nettop -L 12 -s 10 -p "$app,$mine"
+lsof -nP -i -a -p "$app,$mine"
+```
+
+- Durante 2 min con `about:blank` y otros 2 min sin páginas: ninguna conexión de la app ni de WebKit.
+- Nada nuevo en `~/Library/WebKit`, `~/Library/Caches`, `~/Library/HTTPStorages` ni `~/Library/Containers`.
+- Sin páginas abiertas no hay procesos `com.apple.WebKit.*` de la app. Con una página hay tres, y al cerrarla queda solo el de GPU (D-76).
+- La latencia de tecleo y la CPU en reposo, como en la Fase 2.
+
+- [ ] PASA  - [ ] FALLA

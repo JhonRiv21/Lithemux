@@ -211,7 +211,10 @@ impl Sidebar {
     }
 
     /// `:3000`; a click shows that page in the browser.
+    /// PLAN §3H: a click opens the port in a page tab of the session's
+    /// pane; cmd+click, in the user's browser.
     fn render_port(&self, card: &Card, port: u16, cx: &mut Context<Self>) -> AnyElement {
+        let session = card.session_id.clone();
         div()
             .id(id_of("port", &format!("{}-{port}", card.session_id)))
             .flex_none()
@@ -219,10 +222,16 @@ impl Sidebar {
             .rounded_sm()
             .text_color(rgb(theme::colors().link))
             .hover(|style| style.bg(rgb(theme::colors().surface_active)))
-            .on_click(cx.listener(move |this, _, _, cx| {
-                cx.stop_propagation();
-                this.open_port(port, cx);
-            }))
+            .on_click(
+                cx.listener(move |this, event: &gpui::ClickEvent, window, cx| {
+                    cx.stop_propagation();
+                    if event.modifiers().platform {
+                        this.open_port(port, cx);
+                    } else {
+                        this.open_port_in_a_tab(&session, port, window, cx);
+                    }
+                }),
+            )
             .child(format!(":{port}"))
             .into_any_element()
     }
