@@ -5,6 +5,7 @@ mod hosted_world;
 mod lifecycle_test;
 mod notification_news_test;
 mod processes;
+mod recycled_pid_test;
 mod sandbox;
 mod session_host_claude_path_test;
 mod session_host_hibernation_test;

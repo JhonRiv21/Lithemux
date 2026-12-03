@@ -361,10 +361,10 @@ Arriba de la barra lateral hay tres opciones, «Todas · Activas · Inactivas»,
 
 1. En la app, cierra **jefa** (clic derecho → Cerrar), con el filtro en **Activas**. Filtro A desaparece.
 2. En otra terminal: `$L open filtro-a/jefa`.
-3. En unos 3 s:
+3. En unos 10 s:
    - la tarjeta de jefa dice «open elsewhere»;
    - **Filtro A vuelve a aparecer entera** en Activas.
-4. Sal de ese Claude externo (`/exit`). En unos 3 s, Filtro A sale de Activas.
+4. Sal de ese Claude externo (`/exit`). En unos 10 s, Filtro A sale de Activas.
 
 - [ ] PASA  - [ ] FALLA
 
@@ -484,5 +484,42 @@ Variantes de color (§3G; D-72). Los pasos son de Jhon y la planificadora: la ej
 - **Hover sobre el acento:** en un panel con una sesión detenida, pasa el puntero sobre «Abrir»/«Reanudar» con Medianoche, Bosque y Brasa. El texto se lee sobre el fondo de acento.
 - **Puntos de estado:** con Bosque, una sesión trabajando y otra en reposo tienen puntos de colores distintos a simple vista. Con Brasa, lo mismo para una que falló y una en reposo.
 - **Selección y colores de terminal:** con Arena y Bruma, selecciona texto en una terminal: la selección se ve. El amarillo y el cian de `ls --color` se leen.
+
+- [ ] PASA  - [ ] FALLA
+
+## Bloque 3E
+
+`.app` instalable y pid reciclado (§3E; D-73). Los pasos son de Jhon y la planificadora: la ejecutora armó el `.app` solo en una carpeta temporal y no corrió `--install`.
+
+### 1. Instalar
+
+- **Cierra lithemux antes de `--install`** (cmd+q). Con la app abierta, el script se detiene sin tocar nada: pruébalo una vez, y el mensaje dice «quit lithemux before installing».
+- `scripts/bundle.sh --install` reemplaza `/Applications/lithemux.app`. No deja otra copia en `target/bundle`.
+- La app abre desde el Launchpad y desde Spotlight, con su icono.
+- `ls -l ~/.local/bin/lithemux` apunta a `/Applications/lithemux.app/Contents/MacOS/lithemux`, y `lithemux status` responde.
+- `plutil -p /Applications/lithemux.app/Contents/Info.plist` muestra `CFBundleShortVersionString` `0.1.0` y `CFBundleVersion` con el hash de `HEAD`.
+
+### 2. Versión de revisión
+
+- `scripts/bundle.sh --install --name "lithemux Dictado" --id dev.lithemux.app.dictation` deja `/Applications/lithemux Dictado.app` junto a la otra.
+- Abre con su nombre en el Dock, y `~/.local/bin/lithemux` sigue apuntando a la app de siempre.
+- `scripts/bundle.sh --install --name Safari --id dev.lithemux.prueba` se detiene: «… is not a lithemux app … it is left alone».
+
+### 3. Pid reciclado
+
+Con un home de prueba. `open` no pasa variables de entorno a la app, así que se lanza el binario del bundle directamente:
+
+```sh
+export LITHEMUX_HOME=$(mktemp -d)
+L=/Applications/lithemux.app/Contents/MacOS
+$L/lithemux cat add prueba --name Prueba --root ~/Personal/lithemux
+$L/lithemux new prueba/sesion --role Prueba
+$L/lithemux-app &
+```
+
+1. En la app, abre «sesion» y espera a que Claude responda: queda trabajando o en reposo.
+2. Mata la app de golpe: `kill -9 %1`.
+3. Escribe el pid del Dock en el lock de la sesión: `pgrep -x Dock > "$LITHEMUX_HOME/locks/<id>.lock"`. El id lo da `$L/lithemux status --json`.
+4. Abre otra vez con `$L/lithemux-app &`: la sesión aparece **hibernada**, no en reposo.
 
 - [ ] PASA  - [ ] FALLA

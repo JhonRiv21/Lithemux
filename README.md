@@ -9,7 +9,7 @@ A lightweight manager for terminal and [Claude Code](https://code.claude.com) se
 
 macOS first; Windows later. MIT licensed.
 
-> **Status:** phase 0 — the core and the command line. The native app comes next (see `docs/PLAN.md`, in Spanish).
+> **Status:** phase 3 — the native app for macOS, its sessions and the command line (see `docs/PLAN.md`, in Spanish).
 
 ## How it works
 
@@ -23,6 +23,29 @@ cargo build --release
 ```
 
 Requires the Rust toolchain pinned in `rust-toolchain.toml`.
+
+## Install (macOS)
+
+Quit lithemux first, then:
+
+```sh
+scripts/bundle.sh --install
+```
+
+This builds `lithemux.app` in release, with the app, the `lithemux` CLI and the hook side by side in `Contents/MacOS`, its icon and an ad hoc signature. It builds it in a temporary folder, then:
+- puts it in `/Applications`, replacing the one there only once the new copy checks out;
+- links `~/.local/bin/lithemux` to the CLI inside it (keep `~/.local/bin` on your `PATH`);
+- registers it with Launch Services.
+
+It stops without touching anything if lithemux is running, or if the app it would replace is not a lithemux one.
+
+Without `--install` it only builds `target/bundle/lithemux.app`; `--out <dir>` builds it elsewhere.
+
+For a build to review beside the real one, give it its own name and identifier. It leaves the `lithemux` link alone:
+
+```sh
+scripts/bundle.sh --install --name "lithemux Dictado" --id dev.lithemux.app.dictation
+```
 
 ## Usage
 
@@ -85,6 +108,27 @@ lithemux new demo/planificadora --role "Planifica, revisa y redacta prompts" --c
 lithemux new demo/ejecutora --role "Implementa lo que define la planificadora"
 lithemux config set context_language es
 lithemux open demo/planificadora
+```
+
+Instalación en macOS, con lithemux cerrado:
+
+```sh
+scripts/bundle.sh --install
+```
+
+Arma `lithemux.app` en release, con la app, la CLI `lithemux` y el hook juntos en `Contents/MacOS`, su icono y una firma ad hoc. La arma en una carpeta temporal y después:
+- la pone en `/Applications`, y reemplaza la que hay solo cuando la copia nueva está comprobada;
+- enlaza `~/.local/bin/lithemux` a la CLI de dentro (`~/.local/bin` debe estar en el `PATH`);
+- la registra en Launch Services.
+
+Se detiene sin tocar nada si lithemux está abierta, o si la app que reemplazaría no es de lithemux.
+
+Sin `--install` solo arma `target/bundle/lithemux.app`; con `--out <carpeta>`, en otro sitio.
+
+Para una versión de revisión junto a la de siempre, dale su propio nombre e identificador; esta no toca el enlace `lithemux`:
+
+```sh
+scripts/bundle.sh --install --name "lithemux Dictado" --id dev.lithemux.app.dictation
 ```
 
 El plan y las decisiones del proyecto están en `docs/` (en español).
