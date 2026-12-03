@@ -1445,3 +1445,51 @@ Borrar desde la barra lateral no cambia: pide confirmación, cierra el programa 
   - Que la ventana nativa no se vea blanca un instante antes de ese cuadro no se puede probar sin abrir la app: va en la guía.
 - **Hover sobre el acento** (auditoría, importante). El botón «Abrir»/«Reanudar» pasaba al fondo de acento con el texto en `text`: 2:1 en las paletas de acento claro. Ahora usa `on_accent`. No había otro caso; el divisor del split se tiñe y no tiene texto. Regla nueva: H-012.
 - **Tests que cambiaron.** Los dos tests de modo de `theme_test` (`is_light_for`) pasaron a la política de `core`, que cubre los tres modos por los dos estados de macOS y por cada paleta. `is_light_for` y `use_light` ya no existen.
+
+## D-73 · `.app` instalable y pid reciclado al arrancar
+
+*2026-12-02, bloque 3E; corregida en la ronda de la auditoría.*
+
+- **`scripts/bundle.sh`** (bash, con `set -euo pipefail`) arma `lithemux.app`:
+  - **los binarios:** compila con `cargo build --release --locked` `lithemux-app`, `lithemux-cli` y `lithemux-hook`, sin `webview-spike`, y deja los tres juntos en `Contents/MacOS`. El hook se busca junto al binario que corre;
+  - **de dónde salen:** de la carpeta que dice `cargo metadata` (`target_directory`), así que respeta `CARGO_TARGET_DIR` y `build.target-dir`. Antes se tomaban de `target/release` y podían ser viejos;
+  - **el icono:** `AppIcon.icns`, generado con `sips` e `iconutil` desde `assets/icon/AppIcon-1024.png`, con los diez tamaños de un iconset;
+  - **el `Info.plist`:** el mismo que la planificadora armó a mano, con la versión de `Cargo.toml`. Antes de firmar pasa `plutil -lint`;
+  - **`CFBundleVersion` es el hash corto de `HEAD`.** Nombra ese commit aunque haya cambios sin commitear o en stage: no dice que el `.app` sea exactamente ese commit;
+  - **la firma ad hoc:** primero los tres binarios y después el bundle, comprobada con `codesign --verify --strict`.
+  - Se arma en una carpeta aparte y solo al final reemplaza al anterior de la misma carpeta. Por defecto queda en `target/bundle/`; `--out` lo deja en otra.
+- **`--install`:**
+  - **Antes de tocar nada:**
+    - si la app de esa ruta está abierta (`pgrep -f …/Contents/MacOS/lithemux-app`), se detiene con «quit lithemux before installing». Los hooks de las sesiones vivas apuntan a `Contents/MacOS/lithemux-hook` del bundle, y reemplazarlo debajo de ellas las dejaría sin él;
+    - si en `/Applications` hay un bundle con ese nombre que no es de lithemux (su `CFBundleIdentifier` no empieza por `dev.lithemux`), se detiene sin tocarlo. APFS no distingue mayúsculas: `--name Lithemux` es `lithemux.app`, y `--name Safari` sería Safari.
+  - **Se arma en una carpeta temporal**, que se borra al terminar, para que Launch Services no encuentre dos copias con el mismo identificador. Por eso `--out` y `--install` no van juntos (`--out /Applications` borraba lo recién armado).
+  - **El reemplazo:**
+    - copia con `ditto` a `/Applications/.<nombre>.app.new.<pid>` y comprueba la firma de la copia;
+    - aparta la vieja, pone la nueva en su sitio y borra la vieja.
+    - Si la comprobación o el cambio de sitio fallan, la vieja queda donde estaba.
+    - **No es atómico:** entre apartar la vieja y poner la nueva hay un instante sin app en esa ruta. Por eso la app debe estar cerrada.
+  - registra con `lsregister -f`;
+  - enlaza `~/.local/bin/lithemux` a la CLI del bundle, porque el contexto de la coordinadora usa `lithemux status`. Solo si el nombre es «lithemux», sin distinguir mayúsculas.
+- **Versiones de revisión:** `--name "lithemux Dictado" --id dev.lithemux.app.dictation`.
+  - Cambian el nombre del `.app`, `CFBundleDisplayName` y `CFBundleIdentifier`; `CFBundleName` sigue siendo `lithemux`.
+  - Con un nombre propio, `--install` **no toca** el enlace de la CLI: la de la ruta es siempre la de la app de verdad.
+  - El identificador debe empezar por `dev.lithemux.`. El nombre no puede empezar por un punto ni tener `/`, y se escapa para el XML.
+- **Cómo se probó.**
+  - Se armaron las dos variantes en una carpeta temporal, y las dos pasaron `plutil -lint` y `codesign -v --strict`. El `Info.plist` de la de revisión lleva su nombre e identificador.
+  - `--name Safari --out` sobre una carpeta con un `Safari.app` falso (`com.apple.Safari`) se detuvo sin tocarlo.
+  - Con `CARGO_TARGET_DIR`, `cargo metadata` da esa carpeta.
+  - `-h` sale con 0, y una opción desconocida con 2.
+  - **`--install` no se corrió:** la app instalada es la que usa Jhon. Por eso el reemplazo en `/Applications` y la parada con la app abierta no están probados.
+- **Pid reciclado** (el hallazgo del reinicio simulado).
+  - **Antes:** `settle_what_was_left_running` daba por ajena una sesión cuyo lock guardaba un pid vivo, aunque el sistema se lo hubiera dado a otro proceso (el Dock en la prueba). La sesión quedaba en `idle` sin proceso.
+  - **Ahora:** solo es ajena si ese pid es un `claude` de su conversación. Lo dice `runs_conversation`, en `core` (`launch/domain/conversation_in_use.rs`, junto a `conversation_in`), sobre las líneas de comando que lee `read_command_lines_with(&CONVERSATION_FLAGS)`, el mismo lector que «abierta en otro lado».
+  - **No se reusa `conversations_held`** (`app_shell/elsewhere.rs`): arma un mapa de conversación a un solo pid, y si dos procesos nombran la misma, como un shell y su subshell, se queda con uno. Aquí hay que preguntar por un pid concreto.
+  - **El orden:**
+    - primero se lee el pid del lock, porque tomarlo escribe el nuestro encima;
+    - después se toma el lock, y si no se puede la sesión es de otro;
+    - solo si había un pid vivo se leen las líneas de comando, una vez por arranque, porque listar los procesos cuesta unos milisegundos.
+  - **Ante la duda, como antes:** si las líneas de comando no se pueden leer, la sesión se deja como está en lugar de hibernarla.
+  - El caso de uso de `core` (`hibernate_what_was_left_running`) ahora le pasa la sesión entera a quien decide, para que sepa su conversación.
+  - **Límites:**
+    - un `claude` que cambió de conversación por dentro (`/clear`, `/resume`; D-60) sigue nombrando la vieja en su línea de comando. Si quedó huérfano, la sesión se hiberna aunque ese proceso siga vivo;
+    - con un `claude_path` cuyo programa no se llama `claude` (un envoltorio con otro nombre), su línea de comando no se reconoce como de `claude`, y un huérfano real tampoco: la sesión se hiberna.

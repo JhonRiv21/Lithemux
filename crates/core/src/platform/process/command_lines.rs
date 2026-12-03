@@ -51,13 +51,17 @@ pub(super) fn kept_from(system: &System, flags: &[&str]) -> Vec<CommandLine> {
 /// it costs some milliseconds: for a moment like starting a session, not
 /// for every refresh.
 pub fn command_lines_with(flags: &[&str]) -> Vec<CommandLine> {
-    let Ok(mut system) = System::new() else {
-        return Vec::new();
-    };
+    read_command_lines_with(flags).unwrap_or_default()
+}
+
+/// The same, saying `None` when the kernel's tables could not be read: for
+/// a decision that must not take «nothing found» for «nothing runs».
+pub fn read_command_lines_with(flags: &[&str]) -> Option<Vec<CommandLine>> {
+    let mut system = System::new().ok()?;
     system.refresh_processes_specifics(
         ProcessesToUpdate::All,
         true,
         with_command_lines(ProcessRefreshKind::nothing()),
     );
-    kept_from(&system, flags)
+    Some(kept_from(&system, flags))
 }

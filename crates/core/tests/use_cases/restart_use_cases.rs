@@ -80,9 +80,10 @@ fn a_session_open_in_another_terminal_is_left_alone() {
     let store = world();
     let elsewhere = in_state(&store, "elsewhere", State::Working);
     let ours = in_state(&store, "ours", State::Working);
-    let hibernated =
-        hibernate_what_was_left_running(&store, |id| (id != elsewhere.as_str()).then_some(()))
-            .unwrap();
+    let hibernated = hibernate_what_was_left_running(&store, |session| {
+        (session.id != elsewhere.as_str()).then_some(())
+    })
+    .unwrap();
     assert_eq!(hibernated, [ours]);
     assert_eq!(state_of(&store, &elsewhere), State::Working);
 }

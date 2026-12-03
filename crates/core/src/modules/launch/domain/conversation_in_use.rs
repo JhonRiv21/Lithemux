@@ -53,3 +53,20 @@ pub fn conversation_in(args: &[String]) -> Option<&str> {
     }
     None
 }
+
+/// Whether the process `pid` is a `claude` that runs `conversation`, among
+/// the command lines of `processes` (pid and arguments). A pid that the
+/// system gave to another program does not, and without a conversation of
+/// its own no process runs it (PLAN §3E).
+pub fn runs_conversation<'a>(
+    pid: u32,
+    conversation: Option<&str>,
+    processes: impl IntoIterator<Item = (u32, &'a [String])>,
+) -> bool {
+    let Some(conversation) = conversation else {
+        return false;
+    };
+    processes
+        .into_iter()
+        .any(|(each, args)| each == pid && conversation_in(args) == Some(conversation))
+}

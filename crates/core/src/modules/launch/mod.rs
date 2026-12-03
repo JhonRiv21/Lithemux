@@ -22,7 +22,9 @@ pub use domain::claude_path_policy::{ClaudePathProblem, PathKind, claude_path_pr
 pub use domain::claude_plan::{ClaudeLaunch, claude_plan};
 pub use domain::claude_update::{LiveSession, Update, is_newer_version, sessions_to_update};
 pub use domain::claude_version::parse_version_output;
-pub use domain::conversation_in_use::{CLAUDE_PROGRAM, CONVERSATION_FLAGS, conversation_in};
+pub use domain::conversation_in_use::{
+    CLAUDE_PROGRAM, CONVERSATION_FLAGS, conversation_in, runs_conversation,
+};
 pub use domain::hook_dry_run::{HookDryRun, HookRunOutput};
 pub use domain::hooks_settings::{HOOK_BIN_NAME, HOOK_BINDINGS, HookBinding, hooks_settings_json};
 pub use domain::launch_environment::LaunchEnvironment;

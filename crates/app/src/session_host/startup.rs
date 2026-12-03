@@ -1,10 +1,15 @@
 //! What the host does once, before it listens: the database, and the
 //! sessions an earlier app left as running.
 
-use lithemux_core::modules::launch::{FlockSessionLocks, SessionLocks};
+use std::cell::OnceCell;
+
+use lithemux_core::modules::launch::{
+    CONVERSATION_FLAGS, FlockSessionLocks, SessionLocks, runs_conversation,
+};
 use lithemux_core::modules::session::{SqliteSessionRepository, hibernate_what_was_left_running};
 use lithemux_core::platform::clock::system_clock::now_unix;
 use lithemux_core::platform::log::app_log::{AppLog, Level};
+use lithemux_core::platform::process::command_lines::{CommandLine, read_command_lines_with};
 use lithemux_core::platform::store::connection::Db;
 
 use super::config::HostConfig;
@@ -52,14 +57,28 @@ pub fn migration_note(found: Found, now: Option<i64>) -> Option<String> {
 /// was cut short, and is hibernated (PLAN §2.5).
 pub(super) fn settle_what_was_left_running(config: &HostConfig, db: &Db) -> Result<(), HostError> {
     let locks = FlockSessionLocks::new(&config.home);
-    hibernate_what_was_left_running(&SqliteSessionRepository::new(db), |id| {
-        // The pid is read first: taking the lock writes ours over it.
-        // One that is alive is an orphan of an app that died, or a
-        // terminal: either way the session is not ours to settle. And
+    // Read once, and only if some lock that could be taken kept a live pid:
+    // it lists every process.
+    let lines: OnceCell<Option<Vec<CommandLine>>> = OnceCell::new();
+    hibernate_what_was_left_running(&SqliteSessionRepository::new(db), |session| {
+        // The pid is read first: taking the lock writes ours over it. And
         // it is the lock, not the pid, that says whether it is free.
-        let somebody_runs_it = locks.holder(id).is_some();
-        let lock = locks.acquire(id).ok()?;
-        (!somebody_runs_it).then_some(lock)
+        let pid = locks.holder(&session.id);
+        let lock = locks.acquire(&session.id).ok()?;
+        let Some(pid) = pid else {
+            return Some(lock);
+        };
+        // A live pid that is still the `claude` of this conversation is an
+        // orphan of an app that died, or a terminal: not ours to settle.
+        // One the system gave to another process says nothing (PLAN §3E).
+        // If the processes cannot be read, the session is left as it is.
+        let lines = lines
+            .get_or_init(|| read_command_lines_with(&CONVERSATION_FLAGS))
+            .as_ref()?;
+        let processes = lines.iter().map(|line| (line.pid, line.args.as_slice()));
+        let its_claude_runs =
+            runs_conversation(pid, session.claude_session_id.as_deref(), processes);
+        (!its_claude_runs).then_some(lock)
     })?;
     Ok(())
 }

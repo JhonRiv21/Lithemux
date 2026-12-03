@@ -1151,3 +1151,113 @@ Corrida después del último cambio de código; después solo cambió el reporte
 ### Lo que necesita a Jhon y a la planificadora
 
 - **Paso 6 del Bloque 3G,** nuevo: el hover sobre el acento, los puntos de estado en Bosque y Brasa, y la selección y los ANSI en Arena y Bruma.
+
+## Bloque 3E · `.app` instalable y pid reciclado
+
+*2026-12-02, de noche, sin Jhon. §3E. Decisión: D-73. Sin reglas H nuevas: el pid reciclado era un hallazgo de la simulación de reinicio, que no llegó a un commit como bug de código nuevo. Sin commit: todo queda en stage.*
+
+### Qué se hizo
+
+| Parte | Dónde |
+|---|---|
+| Arma `lithemux.app` (tres binarios en release sin el spike, icono, `Info.plist`, firma ad hoc); `--install`, `--name`, `--id`, `--out` | `scripts/bundle.sh` |
+| Cómo instalar, en inglés y en español; la línea de estado ya no dice «fase 0» | `README.md` |
+| Una sesión es ajena solo si el pid de su lock es un `claude` de su conversación | `session_host/startup.rs` (`runs_its_conversation`); `hibernate_what_was_left_running` recibe la sesión entera |
+| «3 s» → «unos 10 s» en el paso 2 del 3D, en sus dos esperas (al aparecer y al irse) | `F3-prueba-manual.md` |
+
+### Pruebas
+
+- **`session_host/test/startup_test.rs`** (4, sobre líneas de comando de ejemplo):
+  - un pid vivo de otro programa, incluido uno con un `-r` que no es `claude`, no es la sesión;
+  - un `claude` de otra conversación tampoco;
+  - el `claude` de su conversación sí;
+  - una sesión sin conversación no tiene `claude`.
+- **Integración, `recycled_pid_test.rs`** (3, con el arranque real del host y el lector real de procesos):
+  - con el pid del propio test en el lock, se hiberna;
+  - con un `claude` falso de otra conversación, se hiberna;
+  - con un `claude` falso de su conversación, se deja en `idle`.
+- **`.app`:** armado en una carpeta temporal, en sus dos variantes, con `plutil -lint` y `codesign -v --strict`. No hay test automático: compilar en release dentro de `cargo test` costaría minutos en cada corrida.
+
+**Las que vi fallar antes del código:**
+- las 3 unitarias de «no es la sesión», contra un esqueleto que daba cualquier pid vivo por la sesión, como hacía el código;
+- las 2 de integración que deben hibernar, contra el código anterior: la sesión quedaba en `Idle`. Es el hallazgo de la simulación.
+
+**No las vi fallar:** «el `claude` de su conversación se deja», en sus dos versiones, porque es lo que ya hacía el código.
+
+### Checklist de cierre
+
+Corrida después del último cambio de código; después solo cambió el reporte:
+
+| Paso | Resultado |
+|---|---|
+| `cargo fmt --all --check` | limpio |
+| `cargo clippy --all-targets -- -D warnings` | 0 errores, 0 avisos |
+| ídem con `--features lithemux-app/webview-spike` | 0 errores, 0 avisos |
+| `cargo test` | 861 pasan, 0 fallan (eran 854) |
+| ídem con `--features lithemux-app/webview-spike` | 865 pasan, 0 fallan (eran 858) |
+| `cargo build --release` | compila; sin WebKit en `otool -L` |
+| `cargo deny check` | advisories, bans, licenses y sources ok |
+| `scripts/lint-findings` | 12 reglas, 817 archivos, sin hallazgos |
+| `unsafe` | solo `detached.rs` y `crates/webview-spike/src/configuration.rs` |
+| `unwrap`/`expect` en código nuevo de producción | ninguno |
+| Tamaños | ningún archivo en stage de `src/` con más de 300 líneas |
+| `.githooks/pre-commit` | pasa sobre el stage |
+
+La primera corrida falló en la guarda de fuente única («ningún test corre el `claude` real»). Las líneas de comando de ejemplo tenían rutas `…/claude` escritas a mano, y el archivo contiene «Command» (de `CommandLine`), así que la guarda lo toma por uno que lanza procesos. Ahora se arman con la constante `CLAUDE_PROGRAM`.
+
+### Lo que necesita a Jhon y a la planificadora
+
+- **Bloque 3E** de `F3-prueba-manual.md`: instalar con `--install`, la versión de revisión y el pid reciclado con el del Dock.
+
+## Ronda de correcciones del bloque 3E
+
+*2026-12-02, de noche. Tras la auditoría independiente: nada bloqueante. D-73 reescrita. Sin reglas H nuevas: nada llegó a un commit. Sin commit: todo queda en stage.*
+
+### Correcciones
+
+| # | Qué | Cómo |
+|---|---|---|
+| 1 | `--install` con la app abierta (importante) | Se detiene antes de tocar nada si `pgrep -f` encuentra la app de esa ruta. Copia con `ditto` a `/Applications/.<nombre>.app.new.<pid>`, comprueba la firma, aparta la vieja, pone la nueva y borra la vieja; si algo falla, la vieja queda. D-73 ya no lo presenta como atómico. «Cierra la app» va en la guía y en el README |
+| 2 | Binarios viejos (importante) | La carpeta sale de `cargo metadata` (`target_directory`): respeta `CARGO_TARGET_DIR` y `build.target-dir` |
+| 3 | `--out /Applications --install` | `--out` y `--install` no van juntos |
+| 4 | Nombres de otras apps | Antes de borrar un bundle, en `/Applications` o en `--out`, su `CFBundleIdentifier` debe empezar por `dev.lithemux`. El identificador nuevo también. El enlace de la CLI compara el nombre sin distinguir mayúsculas |
+| 5 | `--locked` | En el `cargo build` |
+| 6 | `--help` | Sale entero y con 0; una opción desconocida, con 2 |
+| 7 | `pipefail` | El script pasa a bash con `set -euo pipefail`. `codesign` solo muestra lo que dice si falla |
+| 8 | Orden en el arranque | Primero el pid, luego el lock; las líneas de comando, solo si el lock se tomó y el pid estaba vivo |
+| 9 | Ante la duda | Si los procesos no se pueden leer (`read_command_lines_with` da `None`), la sesión se deja como está. El límite del `claude_path` con otro nombre está en D-73 |
+| 10 | A `core` | `runs_conversation`, en `launch/domain/conversation_in_use.rs` junto a `conversation_in`, expuesta en su `mod.rs`, con sus 4 pruebas en `domain/test`. `conversations_held` no se reusa: guarda un solo pid por conversación (D-73) |
+| 11 | Prueba de integración | El `claude` falso corre en su propio grupo de procesos y lo mata un guardia en `Drop`, con su `sleep`; comprobado que no queda ninguno. Cada prueba tiene su conversación |
+| 12 | Docs | `pgrep -x Dock`; el paso 3 lanza `Contents/MacOS/lithemux-app` con `LITHEMUX_HOME`; versión con `plutil -p`; D-73 dice que `CFBundleVersion` nombra `HEAD` aunque haya cambios; con `--install` se arma en una carpeta temporal que se borra |
+
+### Pruebas que vi fallar antes del arreglo
+
+- **`runs_conversation` en `core`:** las 3 de «no la corre» fallaron por aserción contra un esqueleto que daba todo pid vivo por la sesión.
+- **El script:** contra un `Safari.app` falso (`com.apple.Safari`) en una carpeta temporal, `--name Safari --out` se detuvo sin tocarlo. `cargo metadata` con `CARGO_TARGET_DIR` da esa carpeta. `-h` sale con 0 y una opción desconocida con 2. Las dos variantes pasan `plutil -lint` y `codesign -v --strict`.
+- **No probado:**
+  - `--install`: ni el reemplazo en `/Applications` ni la parada con la app abierta, porque la app instalada es la que usa Jhon. Va en la guía;
+  - la lectura de procesos que falla: `sysinfo` no se puede hacer fallar desde una prueba.
+
+### Checklist de cierre
+
+Corrida después del último cambio de código; después solo cambió el reporte:
+
+| Paso | Resultado |
+|---|---|
+| `cargo fmt --all --check` | limpio |
+| `cargo clippy --all-targets -- -D warnings` | 0 errores, 0 avisos |
+| ídem con `--features lithemux-app/webview-spike` | 0 errores, 0 avisos |
+| `cargo test` | 861 pasan, 0 fallan (las 4 unitarias pasaron de la app a `core`) |
+| ídem con `--features lithemux-app/webview-spike` | 865 pasan, 0 fallan |
+| `cargo build --release` | compila; sin WebKit en `otool -L` |
+| `cargo deny check` | advisories, bans, licenses y sources ok |
+| `scripts/lint-findings` | 12 reglas, 817 archivos, sin hallazgos |
+| `unsafe` | solo `detached.rs` y `crates/webview-spike/src/configuration.rs` |
+| `unwrap`/`expect` en código nuevo de producción | ninguno |
+| Tamaños | ningún archivo en stage de `src/` con más de 300 líneas |
+| `.githooks/pre-commit` | pasa sobre el stage |
+| Procesos de prueba | ningún `sleep` del `claude` falso queda vivo |
+
+### Lo que necesita a Jhon y a la planificadora
+
+- **Bloque 3E** de `F3-prueba-manual.md`, reescrito: cerrar la app antes de `--install` (y ver que se detiene si está abierta), la versión de revisión, el rechazo de un nombre ajeno y el pid reciclado con un home de prueba.
