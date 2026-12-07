@@ -14,7 +14,7 @@ use std::sync::atomic::{AtomicU8, Ordering};
 
 use lithemux_core::modules::settings::{Appearance, DarkColors, LightColors};
 
-pub use palette::{Palette, Scheme, TerminalColors};
+pub use palette::{Palette, Pressed, Scheme, TerminalColors};
 
 /// The appearance in use, as its place in `every_appearance`.
 static IN_USE: AtomicU8 = AtomicU8::new(0);

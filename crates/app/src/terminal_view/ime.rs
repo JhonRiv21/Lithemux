@@ -53,7 +53,15 @@ impl EntityInputHandler for TerminalView {
             "unmark_text (composing {})",
             size_of(self.composition.marked())
         ));
-        self.composition.unmark();
+        // `unmarkText` accepts the marked text as it stands: it is written,
+        // and it is the system's confirmation of a dictation (D-71, 3F-b).
+        let was = self.is_dictating();
+        let bytes = self.composition.confirm();
+        if !bytes.is_empty() {
+            self.end_listening();
+        }
+        self.send(bytes, cx);
+        self.tell_if_changed(was, cx);
         cx.notify();
     }
 
@@ -65,6 +73,18 @@ impl EntityInputHandler for TerminalView {
         cx: &mut Context<Self>,
     ) {
         let composing = size_of(self.composition.marked());
+        if !self.writes_final_text(text) {
+            trace(format_args!(
+                "replace_text_in_range {range_utf16:?} {} -> dropped, a blur confirmed it",
+                size_of(text)
+            ));
+            return;
+        }
+        let was = self.is_dictating();
+        // The final text of what the system composed: a dictation ends so.
+        if self.composition.is_composing() {
+            self.end_listening();
+        }
         let bytes = self.composition.commit(range_utf16.clone(), text);
         trace(format_args!(
             "replace_text_in_range {range_utf16:?} {} (composing {composing}) -> {} bytes sent",
@@ -72,6 +92,7 @@ impl EntityInputHandler for TerminalView {
             bytes.len()
         ));
         self.send(bytes, cx);
+        self.tell_if_changed(was, cx);
         cx.notify();
     }
 
@@ -87,7 +108,10 @@ impl EntityInputHandler for TerminalView {
             "replace_and_mark_text_in_range {range_utf16:?} {} selected {selected_utf16:?}",
             size_of(new_text)
         ));
+        let was = self.is_dictating();
         self.composition.mark(new_text);
+        self.listening.heard(std::time::Instant::now());
+        self.tell_if_changed(was, cx);
         cx.notify();
     }
 

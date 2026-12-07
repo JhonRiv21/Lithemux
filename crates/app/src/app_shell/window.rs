@@ -26,7 +26,7 @@ use crate::settings_window::SettingsWindow;
 use crate::sidebar::Sidebar;
 use crate::status_bar::StatusBar;
 use crate::theme;
-use crate::workspace::{Workspace, bind_keys};
+use crate::workspace::{Workspace, bind_keys, dictation};
 
 pub struct MainWindow {
     pub(super) live: Entity<Live>,
@@ -85,6 +85,7 @@ impl Render for MainWindow {
         #[cfg(target_os = "macos")]
         self.hide_pages_under_overlays(cx);
         let root = self.handle_session_keys(div(), cx);
+        let root = self.handle_dictation(root, cx);
         root.relative()
             .flex()
             .flex_col()
@@ -141,6 +142,7 @@ fn window_options(width: f32, height: f32, cx: &App) -> WindowOptions {
 /// The keys of the app, for any window.
 pub fn bind_app_keys(cx: &mut App) {
     bind_keys(cx);
+    dictation::bind_keys(cx);
     bind_menu_keys(cx);
     bind_session_keys(cx);
     edit_actions::bind_keys(cx);

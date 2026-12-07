@@ -34,7 +34,7 @@ Antes de revisar el repo, cada regla se prueba contra sus dos ejemplos. Si no ma
 | Regla | Fase | Qué impide |
 |---|---|---|
 | `H-001` | F1 (prueba manual), corregido en §2.0 | Lanzar un proceso sin quitarle los marcadores de sesión de Claude Code y de cmux |
-| `H-002` | §2.0 | `unsafe` fuera de `platform/process/detached.rs`, su única excepción |
+| `H-002` | §2.0 | `unsafe` fuera de `platform/process/detached.rs` y de las excepciones aprobadas: `webview-spike/src/configuration.rs` (D-64) y `macos-dictation/src/start.rs` (D-71) |
 | `H-003` | §2.1 (verificación de la planificadora), corregido en §2.2 | Arrancar gpui fuera de `app_shell/run.rs`, es decir, una ventana sin el gestor de sesiones ni el candado de instancia única |
 | `H-004` | auditoría del bloque 3 | Armar la ruta de `app.sock` fuera de `platform/paths/app_socket.rs` (un home largo dejaba a la app sin arrancar) |
 | `H-005` | auditoría del bloque 3 | Mostrar al usuario el `to_string()` de un error en vez de un texto de `locales` |
@@ -45,5 +45,7 @@ Antes de revisar el repo, cada regla se prueba contra sus dos ejemplos. Si no ma
 | `H-010` | prueba de la planificadora en el bloque 3B, corregido al inicio del 3C | Un estado de sesión para el usuario calculado con `host.phase` en vez de `shown_phase`: el panel seguía en «open elsewhere (pid N)» cuando la tarjeta ya había vuelto a hibernada |
 | `H-011` | prueba de la planificadora en el bloque 3B, corregido al inicio del 3C | Un mensaje que dice que se usa otro `claude` en lugar de un `claude_path` que no sirve: la app lanzaba un binario que el usuario no eligió |
 | `H-012` | auditoría independiente del bloque 3G de la fase 3 | Un `hover` que pone el fondo en `accent` y deja el texto con su color: en las paletas de acento claro no se lee (2:1) |
+| `H-013` | prueba de Jhon del bloque 3F (commit a959493), corregido en el 3F-b | Una composición de la terminal descartada (`composition.unmark()`) en vez de confirmada: al pulsar el botón para detener el dictado se borraba lo dicho |
+| `H-014` | prueba de Jhon en el `.app`, encargo 3F-c | La rueda o el touchpad convertidos en flechas en la pantalla alterna (modo 1007): en Claude Code recorrían el historial de prompts |
 
 El funcionamiento del mecanismo se prueba en `crates/core/tests/findings_lint.rs` con una regla de muestra en un directorio temporal.

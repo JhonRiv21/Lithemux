@@ -12,19 +12,14 @@ use lithemux_core::modules::workspace::{
 
 use super::read_policy::sessions_being_read;
 use super::shortcuts;
+use super::shown::Shown;
 use crate::app_shell::live::Live;
 use crate::i18n::Texts;
-use crate::terminal_view::{TerminalSession, TerminalView};
+use crate::terminal_view::{DictationChanged, TerminalView};
 use crate::theme;
 
 /// How long a divider must rest before its place is saved.
 const SAVE_AFTER: Duration = Duration::from_millis(400);
-
-/// A session's terminal on screen.
-pub(super) struct Shown {
-    terminal: Rc<TerminalSession>,
-    pub view: Entity<TerminalView>,
-}
 
 pub struct Workspace {
     pub(super) live: Entity<Live>,
@@ -139,19 +134,25 @@ impl Workspace {
             tabs.filter_map(|id| Some((id.clone(), live.host.terminal(id)?)))
                 .collect()
         };
-        self.shown.retain(|id, _| {
-            terminals
-                .iter()
-                .any(|(with_terminal, _)| with_terminal == id)
-        });
+        self.forget_the_terminals_gone(
+            |id, shown| {
+                terminals
+                    .iter()
+                    .any(|(with, terminal)| with == id && shown.shows(&terminal.0))
+            },
+            cx,
+        );
         let mut started = false;
         for (id, (terminal, wakes)) in terminals {
             let is_shown = self.shown.get(&id);
-            if is_shown.is_some_and(|shown| Rc::ptr_eq(&shown.terminal, &terminal)) {
+            if is_shown.is_some_and(|shown| shown.shows(&terminal)) {
                 continue;
             }
             let view = cx.new(|cx| TerminalView::new(Rc::clone(&terminal), wakes, window, cx));
-            self.shown.insert(id, Shown { terminal, view });
+            // The dictation button of its pane follows it (3F-b).
+            cx.subscribe(&view, |_, _, _: &DictationChanged, cx| cx.notify())
+                .detach();
+            self.shown.insert(id, Shown::new(terminal, view));
             started = true;
         }
         started
@@ -218,6 +219,7 @@ impl Workspace {
                 // gpui keeps its own focus off the terminals: their keys
                 // would be taken before the page sees them.
                 window.focus(&self.focus_handle, cx);
+                self.let_the_terminals_go(cx);
                 self.browsers.focus(Some(&tab));
                 return;
             }

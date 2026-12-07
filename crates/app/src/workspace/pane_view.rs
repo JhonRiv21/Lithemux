@@ -4,15 +4,14 @@ use gpui::{AnyElement, Context, Stateful, Window, div, prelude::*, px, rgb};
 use lithemux_core::modules::session::Profile;
 use lithemux_core::modules::workspace::{Axis, Pane};
 
+use super::close_policy::can_close_panes;
+use super::icon_buttons::divider;
 use super::tab_drag::TabDrag;
 use super::tab_view::{TabInfo, id_of};
 use super::view::Workspace;
 use crate::sidebar::status::Status;
 use crate::sidebar::status_text::status_text;
 use crate::theme;
-
-/// How much sooner than the tabs the buttons give up their room.
-const TOOLBAR_YIELDS: f32 = 1000.0;
 
 impl Workspace {
     pub(super) fn render_pane(
@@ -80,12 +79,10 @@ impl Workspace {
                     .text_color(rgb(theme::colors().text))
             })
         };
-        // It shrinks, hiding its last buttons, when the pane is narrow.
+        // Never cut: in a narrow pane the tabs narrow and scroll instead.
         div()
             .flex()
-            .flex_shrink(TOOLBAR_YIELDS)
-            .min_w(px(30.0))
-            .overflow_hidden()
+            .flex_none()
             .items_center()
             .gap_1()
             .px_1()
@@ -94,6 +91,7 @@ impl Workspace {
                     cx.listener(move |this, _, window, cx| this.new_terminal(pane_id, window, cx)),
                 ),
             )
+            .child(self.dictation_button(pane_id, cx))
             .child(
                 enabled(button("right", "◫", "workspace.split_right")).on_click(cx.listener(
                     move |this, _, window, cx| this.split(pane_id, Axis::Horizontal, window, cx),
@@ -109,6 +107,10 @@ impl Workspace {
                 pane_id,
                 cx,
             ))
+            .when(can_close_panes(&self.layout), |bar| {
+                bar.child(divider())
+                    .child(self.close_pane_button(pane_id, cx))
+            })
     }
 
     fn render_content(&self, pane: &Pane, cx: &mut Context<Self>) -> AnyElement {

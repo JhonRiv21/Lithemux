@@ -10,6 +10,9 @@ pub struct Composition {
     /// Last text sent to the PTY: the accent menu replaces it after the fact.
     committed: String,
     marked: String,
+    /// What `confirm` wrote last and where the system had it marked: the
+    /// system giving it again as final is already written.
+    confirmed: Option<(Range<usize>, String)>,
 }
 
 impl Composition {
@@ -38,8 +41,25 @@ impl Composition {
         self.marked = text.to_string();
     }
 
-    pub fn unmark(&mut self) {
-        self.marked.clear();
+    pub fn is_composing(&self) -> bool {
+        !self.marked.is_empty()
+    }
+
+    /// The text being composed is accepted as it stands, as AppKit's
+    /// `unmarkText` means and as a text view does when it loses the focus
+    /// (D-71, 3F-b): returns its bytes for the PTY, with the same rules as
+    /// `commit`.
+    pub fn confirm(&mut self) -> Vec<u8> {
+        if self.marked.is_empty() {
+            return Vec::new();
+        }
+        let marked = without_line_breaks(&std::mem::take(&mut self.marked));
+        // It stays after what was written before, where the system had it.
+        let start = utf16_len(&self.committed);
+        self.committed.push_str(&marked);
+        let range = start..start + utf16_len(&marked);
+        self.confirmed = Some((range, marked.clone()));
+        marked.into_bytes()
     }
 
     /// A key that is not text went to the program: nothing typed before it can
@@ -47,10 +67,19 @@ impl Composition {
     pub fn reset(&mut self) {
         self.committed.clear();
         self.marked.clear();
+        self.confirmed = None;
     }
 
     /// Returns the bytes for the PTY.
     pub fn commit(&mut self, range_utf16: Option<Range<usize>>, text: &str) -> Vec<u8> {
+        let confirmed = self.confirmed.take();
+        if self.marked.is_empty()
+            && let (Some((range, written)), Some(asked)) = (&confirmed, &range_utf16)
+            && range == asked
+            && *written == without_line_breaks(text)
+        {
+            return Vec::new();
+        }
         let mut bytes = Vec::new();
         if self.marked.is_empty()
             && let Some(range) = range_utf16
@@ -59,8 +88,8 @@ impl Composition {
             bytes.extend(std::iter::repeat_n(DEL, replaced));
         }
         self.marked.clear();
-        self.committed = text.to_string();
-        bytes.extend_from_slice(text.as_bytes());
+        self.committed = without_line_breaks(text);
+        bytes.extend_from_slice(self.committed.as_bytes());
         bytes
     }
 
@@ -80,6 +109,19 @@ impl Composition {
             })
             .count()
     }
+}
+
+/// Only the Return key sends what is written (PLAN §3F): a line break that
+/// arrives as text, as dictating «new line» gives, becomes a space. So does
+/// a tab, which a shell takes as completion. One for one, so the system's
+/// UTF-16 offsets still match.
+fn without_line_breaks(text: &str) -> String {
+    text.chars()
+        .map(|c| match c {
+            '\n' | '\r' | '\t' | '\u{0b}' | '\u{0c}' | '\u{85}' | '\u{2028}' | '\u{2029}' => ' ',
+            other => other,
+        })
+        .collect()
 }
 
 fn utf16_len(text: &str) -> usize {

@@ -13,12 +13,15 @@ use alacritty_terminal::sync::FairMutex;
 use alacritty_terminal::term::{Term, TermMode, viewport_to_point};
 
 use super::emulator::{Emulator, TermDimensions};
+use super::erase_selection::dels_for_selection;
 use super::error::TerminalError;
 use super::grid::{GridSnapshot, snapshot};
 use super::keys::{KeyModes, KeyPress, key_bytes};
 use super::paste::paste_bytes;
 use super::pty::{GridSize, PtyProcess, PtyStreams, ShellCommand};
 use super::pump::{end_stalled_syncs, read_output, write_input};
+use super::selection_rows::selection_rows;
+use super::wheel::WheelModes;
 
 /// A one-column grid makes alacritty's reflow of wide characters run away.
 const MIN_COLUMNS: u16 = 2;
@@ -30,8 +33,8 @@ pub struct SessionModes {
     pub app_cursor: bool,
     pub bracketed_paste: bool,
     pub focus_events: bool,
-    /// The wheel moves the cursor instead of the scrollback (full screen programs).
-    pub wheel_as_arrows: bool,
+    /// What the wheel does depends on these (3F-c).
+    pub wheel: WheelModes,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -204,7 +207,12 @@ impl TerminalSession {
             app_cursor: mode.contains(TermMode::APP_CURSOR),
             bracketed_paste: mode.contains(TermMode::BRACKETED_PASTE),
             focus_events: mode.contains(TermMode::FOCUS_IN_OUT),
-            wheel_as_arrows: mode.contains(TermMode::ALT_SCREEN | TermMode::ALTERNATE_SCROLL),
+            wheel: WheelModes {
+                alt_screen: mode.contains(TermMode::ALT_SCREEN),
+                mouse_report: mode.intersects(TermMode::MOUSE_MODE),
+                sgr: mode.contains(TermMode::SGR_MOUSE),
+                utf8: mode.contains(TermMode::UTF8_MOUSE),
+            },
         }
     }
 
@@ -241,6 +249,14 @@ impl TerminalSession {
 
     pub fn clear_selection(&self) {
         self.emulator.lock().term.selection = None;
+    }
+
+    /// How many DEL erase the selection with ⌫ (3F-c), if it ends at the
+    /// cursor.
+    pub fn dels_to_erase_selection(&self) -> Option<usize> {
+        let term = &self.emulator.lock().term;
+        let (rows, selected, cursor) = selection_rows(term)?;
+        dels_for_selection(&rows, selected, cursor)
     }
 
     pub fn selected_text(&self) -> Option<String> {

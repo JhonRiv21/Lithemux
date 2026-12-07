@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/core", "crates/cli", "crates/hook", "crates/app", "crates/webview"]
+members = ["crates/core", "crates/cli", "crates/hook", "crates/app", "crates/webview", "crates/macos-dictation"]
 
 [workspace.package]
 version = "0.1.0"
@@ -12,6 +12,7 @@ repository = "https://github.com/JhonRiv21/lithemux"
 [workspace.dependencies]
 lithemux-core = { path = "crates/core", version = "0.1.0" }
 lithemux-webview = { path = "crates/webview", version = "0.1.0" }
+lithemux-macos-dictation = { path = "crates/macos-dictation", version = "0.1.0" }
 alacritty_terminal = "0.26"
 anyhow = "1"
 assert_cmd = "2"
@@ -39,9 +40,10 @@ uuid = { version = "1", features = ["v4"] }
 objc2 = "=0.6.5"
 raw-window-handle = "0.6"
 objc2-web-kit = { version = "=0.3.2", default-features = false, features = ["std", "objc2-app-kit", "WKWebViewConfiguration", "WKPreferences", "WKWebsiteDataStore"] }
-# The browser tab asks whether a mouse button is down (PLAN §3H). Already in
-# the lock, through objc2-web-kit and gpui.
-objc2-app-kit = { version = "=0.3.2", default-features = false, features = ["std", "NSEvent"] }
+# The browser tab asks whether a mouse button is down (PLAN §3H), and the
+# dictation of macOS is started from the app (PLAN §3F). Already in the
+# lock, through objc2-web-kit and gpui_macos.
+objc2-app-kit = { version = "=0.3.2", default-features = false, features = ["std", "NSEvent", "NSApplication", "NSResponder"] }
 wry = { version = "=0.57.2", default-features = false }
 
 [workspace.lints.rust]

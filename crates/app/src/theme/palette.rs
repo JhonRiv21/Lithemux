@@ -40,3 +40,24 @@ pub struct Scheme {
     pub ui: Palette,
     pub terminal: TerminalColors,
 }
+
+/// A toggle that is on, as the dictation button while it listens (3F-b):
+/// it reads as pressed whether or not the pointer is over it, apart from a
+/// button under the pointer, which only gets `surface_active`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Pressed {
+    pub background: u32,
+    pub icon: u32,
+    /// A 1 px edge around it, sunk into the bar.
+    pub edge: u32,
+}
+
+impl Palette {
+    pub fn pressed(&self) -> Pressed {
+        Pressed {
+            background: self.accent,
+            icon: self.on_accent,
+            edge: self.window,
+        }
+    }
+}

@@ -4,6 +4,7 @@
 use gpui::{App, Context, Div, KeyBinding, actions, prelude::*};
 use lithemux_core::modules::workspace::Axis;
 
+use super::close_policy::{CloseStep, close_tab_step};
 use super::view::Workspace;
 #[cfg(target_os = "macos")]
 use crate::browser::zoom_policy::{ACTUAL_SIZE, zoomed_in, zoomed_out};
@@ -107,9 +108,10 @@ pub(super) fn handle(root: Div, cx: &mut Context<Workspace>) -> Div {
             this.split(this.layout.active_pane().id, Axis::Vertical, window, cx);
         }))
         .on_action(cx.listener(|this, _: &CloseTab, window, cx| {
-            let on_show = this.layout.active_pane().active_tab();
-            if let Some(tab) = on_show.map(str::to_string) {
-                this.close_tab(&tab, window, cx);
+            match close_tab_step(&this.layout) {
+                CloseStep::Tab(tab) => this.close_tab(&tab, window, cx),
+                CloseStep::Pane(pane) => this.close_pane(pane, window, cx),
+                CloseStep::Nothing => {}
             }
         }))
         .on_action(cx.listener(|this, _: &ClosePane, window, cx| {

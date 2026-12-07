@@ -181,6 +181,7 @@ impl Workspace {
             return;
         }
         self.browsers.clicked(tab);
+        self.let_the_terminals_go(cx);
         window.focus(&self.focus_handle, cx);
         if self.layout.active_pane().id != pane {
             self.layout.focus_pane(pane);

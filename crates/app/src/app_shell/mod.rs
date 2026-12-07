@@ -2,8 +2,10 @@
 //! workspace share, `window` puts them side by side, `run` starts it all
 //! and `quit_signals` ends it in order.
 
+pub mod assets;
 mod claude_update;
 mod colors_menu;
+mod dictation_flow;
 pub mod elsewhere;
 mod headless;
 pub mod live;

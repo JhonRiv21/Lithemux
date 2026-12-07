@@ -5,22 +5,24 @@ use gpui::{
     Window,
 };
 
-use super::keys::{KeyModifiers, KeyPress};
+use super::cell_of::cell_of;
 use super::session::{GridPoint, SelectionKind};
 use super::view::TerminalView;
+use super::wheel::{WheelAction, wheel_action};
 
 impl TerminalView {
     fn cell_at(&self, position: Point<Pixels>) -> Option<GridPoint> {
         let placement = self.placement?;
-        let x = f32::from(position.x - placement.bounds.origin.x).max(0.0);
-        let y = f32::from(position.y - placement.bounds.origin.y).max(0.0);
-        let cell_width = f32::from(placement.cell.width);
-        let column = x / cell_width;
-        Some(GridPoint {
-            line: (y / f32::from(placement.cell.height)) as usize,
-            column: column as usize,
-            right_half: column.fract() > 0.5,
-        })
+        let offset = (
+            f32::from(position.x - placement.bounds.origin.x),
+            f32::from(position.y - placement.bounds.origin.y),
+        );
+        let cell = (
+            f32::from(placement.cell.width),
+            f32::from(placement.cell.height),
+        );
+        let size = self.session.size();
+        Some(cell_of(offset, cell, (size.columns, size.lines)))
     }
 
     pub(super) fn on_mouse_down(
@@ -67,6 +69,8 @@ impl TerminalView {
         cx.notify();
     }
 
+    /// Never keys (3F-c): a mouse report if the program asked for one, the
+    /// scrollback on the normal screen, nothing on the alternate one.
     pub(super) fn on_scroll(
         &mut self,
         event: &ScrollEvent,
@@ -81,20 +85,13 @@ impl TerminalView {
         let total = self.wheel_remainder + moved / cell_height;
         let lines = total.trunc();
         self.wheel_remainder = total - lines;
-        let lines = lines as i32;
-        if lines == 0 {
-            return;
-        }
-        if self.session.modes().wheel_as_arrows {
-            let press = KeyPress {
-                key: if lines > 0 { "up" } else { "down" },
-                modifiers: KeyModifiers::default(),
-            };
-            for _ in 0..lines.unsigned_abs() {
-                self.session.press(press);
-            }
-        } else {
-            self.session.scroll(lines);
+        let cell = self
+            .cell_at(event.position)
+            .map_or((0, 0), |at| (at.column, at.line));
+        match wheel_action(lines as i32, self.session.modes().wheel, cell) {
+            WheelAction::Scrollback(lines) => self.session.scroll(lines),
+            WheelAction::Report(bytes) => self.session.write(bytes),
+            WheelAction::Nothing => return,
         }
         cx.notify();
     }

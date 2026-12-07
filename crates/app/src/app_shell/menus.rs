@@ -13,6 +13,7 @@ use super::session_keys::{FindSession, GoToSession, NextSession, PreviousSession
 use super::theme_menu::theme_submenu;
 use crate::edit_actions::{Copy, Cut, Paste, Redo, SelectAll, Undo};
 use crate::i18n::Texts;
+use crate::workspace::dictation::Dictate;
 use crate::workspace::shortcuts::{
     ClosePane, CloseTab, NewBrowserTab, NewTerminal, NextPane, NextTab, PreviousPane, PreviousTab,
     ResetPageZoom, SplitDown, SplitRight, ZoomInPage, ZoomOutPage,
@@ -31,12 +32,16 @@ actions!(
     ]
 );
 
-pub fn bind_keys(cx: &mut App) {
-    cx.bind_keys([
+pub fn bindings() -> Vec<KeyBinding> {
+    vec![
         KeyBinding::new("cmd-q", Quit, None),
         KeyBinding::new("cmd-,", OpenSettings, None),
         KeyBinding::new("cmd-m", Minimize, None),
-    ]);
+    ]
+}
+
+pub fn bind_keys(cx: &mut App) {
+    cx.bind_keys(bindings());
 }
 
 /// Sets the menus, in the language of `texts`, with the theme and the
@@ -55,15 +60,7 @@ pub fn set_menus(cx: &mut App, texts: &Texts, preferences: &Preferences) {
             MenuItem::action(text("close_tab"), CloseTab),
             MenuItem::action(text("close_pane"), ClosePane),
         ]),
-        Menu::new(text("edit")).items(vec![
-            MenuItem::os_action(text("undo"), Undo, OsAction::Undo),
-            MenuItem::os_action(text("redo"), Redo, OsAction::Redo),
-            MenuItem::separator(),
-            MenuItem::os_action(text("cut"), Cut, OsAction::Cut),
-            MenuItem::os_action(text("copy"), Copy, OsAction::Copy),
-            MenuItem::os_action(text("paste"), Paste, OsAction::Paste),
-            MenuItem::os_action(text("select_all"), SelectAll, OsAction::SelectAll),
-        ]),
+        Menu::new(text("edit")).items(edit_items(&text)),
         Menu::new(text("view")).items(view_items(&text, preferences)),
         Menu::new(text("window")).items(vec![
             MenuItem::action(text("minimize"), Minimize),
@@ -83,6 +80,20 @@ fn app_items(text: &dyn Fn(&str) -> String) -> Vec<MenuItem> {
         MenuItem::action(text("settings"), OpenSettings),
         MenuItem::separator(),
         MenuItem::action(text("quit"), Quit),
+    ]
+}
+
+pub(crate) fn edit_items(text: &dyn Fn(&str) -> String) -> Vec<MenuItem> {
+    vec![
+        MenuItem::os_action(text("undo"), Undo, OsAction::Undo),
+        MenuItem::os_action(text("redo"), Redo, OsAction::Redo),
+        MenuItem::separator(),
+        MenuItem::os_action(text("cut"), Cut, OsAction::Cut),
+        MenuItem::os_action(text("copy"), Copy, OsAction::Copy),
+        MenuItem::os_action(text("paste"), Paste, OsAction::Paste),
+        MenuItem::os_action(text("select_all"), SelectAll, OsAction::SelectAll),
+        MenuItem::separator(),
+        MenuItem::action(text("dictate"), Dictate::default()),
     ]
 }
 

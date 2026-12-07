@@ -15,6 +15,11 @@ ignore = [
     { id = "RUSTSEC-2026-0192", reason = "ttf-parser: font parsing inside gpui, no replacement at this rev; review by 2027-02-21" },
     { id = "RUSTSEC-2026-0206", reason = "rustybuzz: text shaping via resvg/usvg inside gpui; review by 2027-02-21" },
     { id = "RUSTSEC-2026-0543", reason = "chrono: gpui dependency, no network or parsing of untrusted input; review by 2027-02-21" },
+    # D-80: serde_json 1.0.154 has no fixed release. The app parses JSON only
+    # from local sources: the hook's stdin from Claude Code, the 0600 event
+    # socket (1 KiB per message), its own database and the user's cmux file.
+    { id = "RUSTSEC-2026-0649", reason = "serde_json RawValue from Map: raw_value is gpui's; the app reads no RawValue and no JSON from the network or web pages (D-80); review by 2027-03-07" },
+    { id = "RUSTSEC-2026-0650", reason = "serde_json stack overflow on untrusted input: every JSON the app parses is local and small (D-80); review by 2027-03-07" },
 ]
 
 [licenses]

@@ -2,19 +2,7 @@ use crate::modules::workspace::domain::layout::{Layout, MAX_PANES};
 use crate::modules::workspace::domain::split_tree::{Axis, Node};
 use crate::modules::workspace::error::WorkspaceError;
 
-fn tabs_of(layout: &Layout, pane: u32) -> Vec<&str> {
-    layout
-        .pane(pane)
-        .unwrap()
-        .tabs
-        .iter()
-        .map(String::as_str)
-        .collect()
-}
-
-fn pane_ids(layout: &Layout) -> Vec<u32> {
-    layout.panes_in_order().iter().map(|pane| pane.id).collect()
-}
+use super::layout_support::{pane_ids, tabs_of};
 
 // PLAN §2.3: a single pane by default.
 #[test]
@@ -127,117 +115,6 @@ fn a_divider_moves_within_limits_that_keep_both_sides_usable() {
     assert_eq!(share(&layout), 100);
     layout.resize(split, 5000);
     assert_eq!(share(&layout), 900);
-}
-
-// PLAN §2.3: shortcut to close a tab.
-#[test]
-fn closing_a_tab_shows_its_neighbour() {
-    let mut layout = Layout::single();
-    for session in ["a", "b", "c"] {
-        layout.open(session);
-    }
-    layout.close_tab("c");
-    assert_eq!(layout.active_pane().active_session(), Some("b"));
-    layout.open("a");
-    layout.close_tab("a");
-    assert_eq!(layout.active_pane().tabs, ["b"]);
-    assert_eq!(layout.active_pane().active_session(), Some("b"));
-}
-
-// PLAN §2.3
-#[test]
-fn closing_a_tab_that_is_not_shown_keeps_the_one_that_is() {
-    let mut layout = Layout::single();
-    for session in ["a", "b", "c"] {
-        layout.open(session);
-    }
-    layout.close_tab("a");
-    assert_eq!(layout.active_pane().active_session(), Some("c"));
-}
-
-// PLAN §2.3: one pane by default; a split lives while it is used.
-#[test]
-fn closing_the_last_tab_of_a_split_pane_removes_the_pane() {
-    let mut layout = Layout::single();
-    let first = layout.active_pane().id;
-    layout.open("a");
-    layout.split(first, Axis::Horizontal).unwrap();
-    layout.open("b");
-    layout.close_tab("b");
-    assert_eq!(pane_ids(&layout), [first]);
-    assert_eq!(layout.active_pane().id, first);
-    assert!(matches!(layout.root(), Node::Pane(_)));
-}
-
-// PLAN §2.3
-#[test]
-fn the_only_pane_stays_when_its_last_tab_closes() {
-    let mut layout = Layout::single();
-    layout.open("a");
-    layout.close_tab("a");
-    assert_eq!(layout.panes_in_order().len(), 1);
-    assert!(layout.active_pane().tabs.is_empty());
-}
-
-// PLAN §2.3: shortcut to close a pane.
-#[test]
-fn closing_a_pane_gives_back_its_sessions_and_its_room() {
-    let mut layout = Layout::single();
-    let first = layout.active_pane().id;
-    layout.open("a");
-    let right = layout.split(first, Axis::Horizontal).unwrap();
-    layout.open("b");
-    layout.open("c");
-    let below = layout.split(right, Axis::Vertical).unwrap();
-    layout.open("d");
-
-    assert_eq!(layout.close_pane(right), ["b", "c"]);
-    assert_eq!(pane_ids(&layout), [first, below]);
-    assert_eq!(tabs_of(&layout, below), ["d"]);
-}
-
-// PLAN §2.3
-#[test]
-fn closing_the_only_pane_empties_it() {
-    let mut layout = Layout::single();
-    let only = layout.active_pane().id;
-    layout.open("a");
-    assert_eq!(layout.close_pane(only), ["a"]);
-    assert_eq!(pane_ids(&layout), [only]);
-    assert!(layout.active_pane().tabs.is_empty());
-}
-
-// PLAN §2.3: shortcuts to change focus.
-#[test]
-fn focus_goes_round_the_panes_in_reading_order() {
-    let mut layout = Layout::single();
-    let first = layout.active_pane().id;
-    let right = layout.split(first, Axis::Horizontal).unwrap();
-    let below = layout.split(first, Axis::Vertical).unwrap();
-    layout.focus_pane(first);
-    layout.focus_next_pane();
-    assert_eq!(layout.active_pane().id, below);
-    layout.focus_next_pane();
-    assert_eq!(layout.active_pane().id, right);
-    layout.focus_next_pane();
-    assert_eq!(layout.active_pane().id, first);
-    layout.focus_previous_pane();
-    assert_eq!(layout.active_pane().id, right);
-}
-
-// PLAN §2.3: shortcuts to change tab.
-#[test]
-fn tabs_go_round_within_the_active_pane() {
-    let mut layout = Layout::single();
-    for session in ["a", "b", "c"] {
-        layout.open(session);
-    }
-    layout.next_tab();
-    assert_eq!(layout.active_pane().active_session(), Some("a"));
-    layout.previous_tab();
-    assert_eq!(layout.active_pane().active_session(), Some("c"));
-    layout.previous_tab();
-    assert_eq!(layout.active_pane().active_session(), Some("b"));
 }
 
 // PLAN §2.3: drag a tab to another pane.

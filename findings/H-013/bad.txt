@@ -1,0 +1,4 @@
+            cx.on_blur(&focus_handle, window, |view, _, cx| {
+                view.composition.unmark();
+                view.report_focus(false, cx);
+            }),

@@ -16,13 +16,17 @@ actions!(
     ]
 );
 
-pub fn bind_keys(cx: &mut App) {
-    cx.bind_keys([
+pub fn bindings() -> Vec<KeyBinding> {
+    vec![
         KeyBinding::new("cmd-p", GoToSession, None),
         KeyBinding::new("cmd-alt-down", NextSession, None),
         KeyBinding::new("cmd-alt-up", PreviousSession, None),
         KeyBinding::new("cmd-shift-m", SessionMenu, None),
         // The search of the sidebar (PLAN §3.8).
         KeyBinding::new("cmd-f", FindSession, None),
-    ]);
+    ]
+}
+
+pub fn bind_keys(cx: &mut App) {
+    cx.bind_keys(bindings());
 }

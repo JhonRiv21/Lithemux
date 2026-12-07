@@ -37,6 +37,8 @@ toml.workspace = true
 # The browser tab (PLAN §3H): WebKit, on macOS.
 [target.'cfg(target_os = "macos")'.dependencies]
 lithemux-webview.workspace = true
+# PLAN §3F: the dictation button and «Edit → Dictate».
+lithemux-macos-dictation.workspace = true
 
 [dev-dependencies]
 lithemux-core.workspace = true

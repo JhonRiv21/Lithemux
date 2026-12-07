@@ -10,4 +10,6 @@
 
 **Segunda excepción, del navegador (D-64, D-74).** `crates/webview/src/configuration.rs`, aprobada por la planificadora el 22-nov-2026 para el spike de la §3.7 y mantenida en el navegador completo del 3H. Arma la configuración de WebKit (`objc2-web-kit` 0.3 declara `unsafe` todos sus métodos) para apagar el aviso de sitios fraudulentos y guardar los datos de la página en memoria. El crate `webview` tiene `unsafe_code = "deny"` y ese único archivo lo permite; `app`, `cli` y `hook` siguen en `forbid`. Mantenerla lo confirma Jhon (D-74, pendiente); si no, se borra ese archivo y `wry` usa su configuración por defecto.
 
+**Tercera excepción, del dictado del 3F (D-71).** `crates/macos-dictation/src/start.rs`, por encargo de la planificadora del 2-dic-2026: el envío de las acciones `startDictation:` y, desde el 3F-b, `stopDictation:` por la cadena de respuesta de AppKit (`sendAction:to:from:`, `unsafe fn` en `objc2-app-kit`). El crate tiene `unsafe_code = "deny"` y solo una función lo permite (`send_to_the_responder_chain`). Si Jhon no acepta este `unsafe`, la excepción se borra junto con el crate.
+
 **Cómo se arregla un hallazgo.** No usar `unsafe`. Si hiciera falta otra excepción, se decide con la planificadora y se documenta como decisión antes de tocar `exclude`.

@@ -1,0 +1,6 @@
+            cx.on_blur(&focus_handle, window, |view, _, cx| {
+                view.lost_the_keyboard(cx);
+                view.report_focus(false, cx);
+            }),
+        let bytes = self.composition.confirm();
+        self.composition.reset();
