@@ -1,0 +1,8 @@
+        if self.session.modes().wheel_as_arrows {
+            let press = KeyPress {
+                key: if lines > 0 { "up" } else { "down" },
+                modifiers: KeyModifiers::default(),
+            };
+            for _ in 0..lines.unsigned_abs() {
+                self.session.press(press);
+            }

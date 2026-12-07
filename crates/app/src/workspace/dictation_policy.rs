@@ -15,7 +15,7 @@ pub enum DictationTarget {
     NoPane,
 }
 
-/// Asked from the 🎤 button of `button`, that pane takes the focus, as a
+/// Asked from the dictation button of `button`, that pane takes the focus, as a
 /// click on it does; asked from the menu or the shortcut (`None`), the pane
 /// in focus stays.
 pub fn dictation_target(
@@ -33,5 +33,51 @@ pub fn dictation_target(
         None => DictationTarget::EmptyPane,
         Some(session) if is_running(session) => DictationTarget::Terminal(session.to_string()),
         Some(_) => DictationTarget::NotRunning,
+    }
+}
+
+/// What a terminal says of a dictation into it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Dictation {
+    /// The app asked macOS to dictate there, and no end has been seen.
+    pub asked: bool,
+    /// The input method has text marked there. Alone it is no dictation:
+    /// a dead key, an IME or the dictation key of macOS mark text too.
+    pub composing: bool,
+}
+
+impl Dictation {
+    /// In progress: the app asked for it and has not seen it end (3F-b and
+    /// its audit, 4).
+    pub fn in_progress(self) -> bool {
+        self.asked
+    }
+}
+
+/// What the button, the menu or the shortcut do.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DictationStep {
+    /// Ask macOS to dictate into the session's terminal.
+    Start(String),
+    /// Confirm what was said in the session's terminal and stop.
+    Stop(String),
+    /// Nowhere to dictate: the reason, as `dictation_target` gives it.
+    Nowhere(DictationTarget),
+}
+
+/// The same button stops what it started: a dictation in progress in the
+/// target's terminal stops; otherwise one starts there. A dictation in
+/// another pane does not count: that pane loses the focus, and with it
+/// the dictation.
+pub fn dictation_step(
+    target: DictationTarget,
+    dictation_in: impl Fn(&str) -> Dictation,
+) -> DictationStep {
+    match target {
+        DictationTarget::Terminal(session) if dictation_in(&session).in_progress() => {
+            DictationStep::Stop(session)
+        }
+        DictationTarget::Terminal(session) => DictationStep::Start(session),
+        nowhere => DictationStep::Nowhere(nowhere),
     }
 }

@@ -12,10 +12,14 @@ use super::composition::Composition;
 use super::grid::CursorSnapshot;
 use super::ime_log::{kind_of_key, trace};
 use super::keys::{KeyModifiers, KeyPress};
+use super::listening::Listening;
 use super::paint::{FontMetrics, Frame, measure, paint_frame};
 use super::pty::GridSize;
 use super::session::TerminalSession;
 use crate::edit_actions::{Copy, Paste};
+
+/// What ⌫ sends.
+const DEL: u8 = 0x7f;
 
 /// Where the grid was painted last, to map pointer positions to cells.
 #[derive(Clone, Copy)]
@@ -29,6 +33,10 @@ pub struct TerminalView {
     pub(super) session: Rc<TerminalSession>,
     pub(super) focus_handle: FocusHandle,
     pub(super) composition: Composition,
+    /// The app asked macOS to dictate here and has not seen it end.
+    pub(super) listening: Listening,
+    /// Ends `listening` after a silence, while it is on.
+    pub(super) silence_watch: Option<Task<()>>,
     pub(super) placement: Option<Placement>,
     pub(super) selecting: bool,
     pub(super) wheel_remainder: f32,
@@ -58,10 +66,8 @@ impl TerminalView {
             cx.on_focus(&focus_handle, window, |view, _, cx| {
                 view.report_focus(true, cx)
             }),
-            // There is one text input client per window: a composition left
-            // here would be finished in whatever has the focus next (D-71).
             cx.on_blur(&focus_handle, window, |view, _, cx| {
-                view.composition.unmark();
+                view.lost_the_keyboard(cx);
                 view.report_focus(false, cx);
             }),
         ];
@@ -69,6 +75,8 @@ impl TerminalView {
             session,
             focus_handle,
             composition: Composition::default(),
+            listening: Listening::default(),
+            silence_watch: None,
             placement: None,
             selecting: false,
             wheel_remainder: 0.0,
@@ -138,6 +146,17 @@ impl TerminalView {
             platform: keystroke.modifiers.platform,
         };
         let key = keystroke.key.as_str();
+        // Esc ends the dictation of macOS (D-71, 3F-b).
+        if key == "escape" {
+            self.dictation_ended(cx);
+        }
+        if key == "backspace"
+            && modifiers == KeyModifiers::default()
+            && self.erase_the_selection(cx)
+        {
+            cx.stop_propagation();
+            return;
+        }
         let sent = self.session.press(KeyPress { key, modifiers });
         trace(format_args!(
             "key_down {} {modifiers:?} held {} -> {}",
@@ -156,9 +175,20 @@ impl TerminalView {
         if !sent {
             return;
         }
-        self.composition.reset();
+        self.reset_the_composition(cx);
         self.follow_input(cx);
         cx.stop_propagation();
+    }
+
+    /// ⌫ with a selection that ends at the cursor erases all of it, with
+    /// DEL only (3F-c). False when ⌫ must do what it always does.
+    fn erase_the_selection(&mut self, cx: &mut Context<Self>) -> bool {
+        let Some(dels) = self.session.dels_to_erase_selection() else {
+            return false;
+        };
+        self.reset_the_composition(cx);
+        self.send(vec![DEL; dels], cx);
+        true
     }
 
     fn paste(&mut self, cx: &mut Context<Self>) {
@@ -166,7 +196,7 @@ impl TerminalView {
             return;
         };
         self.session.paste(&text);
-        self.composition.reset();
+        self.reset_the_composition(cx);
         self.follow_input(cx);
     }
 

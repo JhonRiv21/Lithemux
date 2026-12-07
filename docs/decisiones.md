@@ -1340,12 +1340,12 @@ Borrar desde la barra lateral no cambia: pide confirmación, cierra el programa 
     - No lo intenté en este bloque; queda propuesto como trabajo aparte.
 - **El selector de Ajustes existía,** en la tercera fila, desde D-51. Lo que faltaba era encontrarlo, y para eso es el menú.
 
-## D-71 · Dictado: botón 🎤 que abre el dictado de macOS
+## D-71 · Dictado: botón de micrófono que abre el dictado de macOS
 
 *2026-12-02, bloque 3F, opción A del plan. Rama `feat/dictado`.*
 
 - **Qué hace.**
-  - Cada panel tiene un botón 🎤 en su barra de pestañas, junto a «+».
+  - Cada panel tiene un botón de micrófono en su barra de pestañas, junto a «+». Desde el 3F-b es un ícono SVG; antes era un emoji.
   - También están «Edición → Dictar» y el atajo **cmd+alt+M**.
   - El botón pone el foco en su panel; el menú y el atajo usan el panel que ya tenía el foco. El teclado pasa a la terminal que se ve ahí y la app le pide a macOS que empiece a dictar.
   - **Un solo camino** (ronda de correcciones):
@@ -1364,7 +1364,7 @@ Borrar desde la barra lateral no cambia: pide confirmación, cierra el programa 
   - una sesión cuyo programa no corre aquí (arrancando, terminada, fallida, abierta en otro lado): «Esta sesión no está corriendo»;
   - el botón de un panel que ya no existe: nada, ni aviso ni cambio de foco.
 - **Con el spike,** si el panel mostraba una página, vuelve a la terminal antes de dictar: el plan dice que el foco va «a la terminal de ese panel». Solo cuando hay dónde dictar; antes también lo hacía sin destino.
-- **La barra de botones del panel no se recorta** (hallazgo de la planificadora en el `.app`). Con dos pestañas solo se veía «+». Ahora los botones nunca ceden su sitio: las pestañas se estrechan y después se desplazan. Esto reemplaza el punto de D-47 «en un panel estrecho mandan las pestañas». El 🎤 va justo después del «+».
+- **La barra de botones del panel no se recorta** (hallazgo de la planificadora en el `.app`). Con dos pestañas solo se veía «+». Ahora los botones nunca ceden su sitio: las pestañas se estrechan y después se desplazan. Esto reemplaza el punto de D-47 «en un panel estrecho mandan las pestañas». El micrófono va justo después del «+».
 - **El `unsafe`, en `crates/macos-dictation`.**
   - Es un crate nuevo con `unsafe_code = "deny"` y un solo `#[allow(unsafe_code)]`, en la función `start_dictation` de `src/start.rs`, como el spike del navegador (D-64).
   - H-002 se amplió con esa ruta exacta, y la guarda de los lints del manifiesto revisa ahora también este crate.
@@ -1387,12 +1387,67 @@ Borrar desde la barra lateral no cambia: pide confirmación, cierra el programa 
 - **El texto provisional no llega al programa.** Verificado en `ime.rs`:
   - `replace_and_mark_text_in_range` (`setMarkedText`) solo guarda el texto en composición y no envía nada;
   - lo único que escribe en el pty es `replace_text_in_range` (`insertText`), con el texto definitivo;
-  - `unmark_text` descarta lo provisional sin enviarlo. Si macOS terminara un dictado con `unmarkText` en vez de `insertText`, la frase se perdería, pero no llegaría a medias. Jhon lo comprueba con la voz.
-  - **Al perder el foco,** la terminal descarta lo que estaba componiendo.
-  - **Límite que queda.** Hay una sola vista nativa por ventana, que es el único cliente de texto que ve macOS. Si el foco cambia por programa a media frase, el `insertText` final de esa frase cae en lo que tenga el foco después. Pasa al seguir una sesión (`follow_the_sessions` → `focus_what_is_shown`) o al cerrar la sesión desde la CLI. lithemux no puede pedirle a macOS que cancele un dictado en curso. El paso nuevo de la guía lo mide.
+  - ~~`unmark_text` descarta lo provisional sin enviarlo.~~ **Corregido en el 3F-b:** `unmarkText` de AppKit significa aceptar el texto marcado tal como está, y ahora lo escribe.
+  - ~~**Al perder el foco,** la terminal descarta lo que estaba componiendo.~~ **Corregido en el 3F-b:** lo confirma. Ese descarte borraba lo dicho al pulsar el botón (H-013).
+  - **Límite que queda.** Hay una sola vista nativa por ventana, que es el único cliente de texto que ve macOS. Si el foco cambia por programa a media frase, el `insertText` final de esa frase cae en lo que tenga el foco después. Pasa al seguir una sesión (`follow_the_sessions` → `focus_what_is_shown`) o al cerrar la sesión desde la CLI. lithemux no puede pedirle a macOS que cancele un dictado en curso. El paso nuevo de la guía lo mide. **Desde el 3F-b,** la terminal que pierde el foco confirma lo dicho, pide al sistema que suelte su composición y, si la app había pedido el dictado, lo termina con `stopDictation:`.
   - Lo cubre un test que marca un texto creciente y comprueba que solo el definitivo produce bytes.
 - **Privacidad.** lithemux no abre conexiones: el dictado es de macOS. En Apple Silicon el español se reconoce en el equipo, y con «Mejorar Siri y Dictado» apagado Apple no guarda nada. La guarda de dependencias sigue sin clientes HTTP.
 - **Posible entrada doble.** macOS puede añadir por su cuenta «Iniciar dictado…» al menú Edición, porque reconoce las acciones de copiar y pegar. Si aparece junto a «Dictar», hacen lo mismo. Jhon lo mira en la prueba a mano.
+- **Detener con el mismo botón** (3F-b, 2026-12-07; Jhon probó a959493).
+  - **El bug.** Al pulsar el botón para detener el dictado se borraba lo dicho. El registro (`LITHEMUX_IME_LOG`) mostró 51 caracteres marcados, luego `focus false` (el clic) y `focus true`, y nunca llegó `replace_text_in_range`. El clic le quitaba el foco a la terminal, y `on_blur` descartaba lo marcado. Cuando Jhon terminó con la tecla del sistema, macOS sí mandó el texto definitivo.
+  - **Perder el foco confirma**, como hace `NSTextView`:
+    - lo marcado se escribe en el pty de esa terminal con `Composition::confirm`, con las reglas de `commit`: sin saltos de línea y nunca Return;
+    - después, en una tarea aparte y fuera de todo préstamo de gpui, la app le pide al sistema que suelte su composición con `discardMarkedText` del `NSTextInputContext` actual. Esa API es segura en `objc2-app-kit` y no amplía el `unsafe`; solo suma la característica `NSTextInputContext` al crate, que ya estaba en `Cargo.lock`;
+    - si la app había pedido el dictado, también lo termina (ver abajo), para que no siga escribiendo en el panel que recibe el foco;
+    - **el eco** (auditoría, 3b): lo confirmado al perder el foco se guarda con su instante, en un lugar que ve la terminal que recibe el foco (`echo_guard.rs`). Si en 1 s o menos el sistema da ese mismo texto como definitivo a una terminal que no estaba componiendo nada, se descarta una vez.
+  - **Un dictado empezado con la tecla de macOS no se detiene al cambiar de panel** (auditoría, 6). La app no lo pidió y no le manda `stopDictation:`: confirma lo marcado, suelta la composición, y el dictado del sistema puede seguir escribiendo en el panel nuevo.
+  - **`unmark_text` confirma** por la misma razón, y cuenta como fin del dictado.
+  - **Si el sistema repite el texto** sobre el rango que tenía marcado (auditoría, 1):
+    - con el mismo texto no se manda nada;
+    - con otro texto, se borra lo confirmado con DEL y se escribe el nuevo;
+    - para eso, `confirm` agrega lo marcado a lo ya escrito en vez de reemplazarlo, así el rango del sistema, que empieza después de lo tecleado antes, sigue coincidiendo;
+    - sin rango, en la misma terminal, saldría dos veces. Lo evita el orden del botón (abajo), y al perder el foco lo evita el eco.
+  - **Una tecla muerta pendiente** (`´`) también se confirma al hacer clic en otro lado: se escribe `´`, como en una vista de texto de macOS.
+- **El botón alterna** (3F-b).
+  - **Dictado en curso** en un panel: la app lo pidió y no vio su fin. El texto marcado solo no cuenta (auditoría, 4): una tecla muerta, un IME o la tecla de dictado de macOS también marcan texto, y ahí el botón inicia un dictado en vez de «detenerlo».
+  - **Si hay un dictado en curso en ese panel, el clic lo detiene,** sin cambiar el foco y en este orden (auditoría, 3a):
+    1. termina el dictado enviando `stopDictation:` por la cadena de respuesta, la acción que `NSApplication` responde junto a `startDictation:`. Se comprobó con `NSApplication.instancesRespond(to:)`;
+    2. le pide al sistema que suelte su composición (`discardMarkedText`);
+    3. lo que el sistema dé como definitivo llega por su camino normal, una sola vez;
+    4. 150 ms después, la terminal confirma lo que siga marcado. Si el sistema lo repite sobre el mismo rango, no se manda nada;
+    5. no vuelve a llamar a `startDictation:`.
+  - **Un doble clic rápido** (auditoría, 10): cada inicio lleva un token. El `startDictation:` diferido comprueba que siga vigente, así que una parada que llega antes lo cancela.
+  - Si no hay dictado en curso, lo inicia como antes. Lo mismo hacen «Edición → Dictar» y cmd+alt+M sobre el panel con foco.
+  - Lo decide una política pura, `dictation_step`, sobre la de destino (`dictation_target`). Un dictado en otro panel no cuenta: ese panel pierde el foco y con él su dictado.
+  - **El clic ya no quita el foco.** El botón hace `prevent_default` en el mouse down, así la terminal conserva el teclado hasta que la acción decide si detener. Sin esto, la pérdida de foco terminaría el dictado antes, y el clic lo volvería a iniciar.
+  - **`stopDictation:`** sale de la misma función con `unsafe` que `startDictation:` (`send_to_the_responder_chain` en `start.rs`). Sigue habiendo un solo `#[allow(unsafe_code)]` y en el mismo archivo. Igual que `startDictation:`, no está en los encabezados públicos.
+- **Cuándo se da por terminado el dictado.** macOS no tiene una API pública que avise. Señales elegidas, en orden de confianza:
+  1. el botón, el menú o el atajo lo detienen;
+  2. la terminal pierde el foco: cambio de panel, clic en otro lado o cambio de pestaña;
+  3. el sistema confirma lo que componía, con `insertText` o `unmarkText` sobre texto marcado. Es lo que hace al terminar con la tecla de dictado;
+  4. Esc llega a la terminal, o algo borra la composición;
+  5. la pestaña se cierra, o la terminal cambia o desaparece: se confirma lo dicho y se envía `stopDictation:`;
+  6. el programa de la sesión termina: el botón deja de verse presionado;
+  7. **silencio:** 30 s sin texto marcado nuevo (`listening.rs`). macOS deja de escuchar tras un silencio sin avisar a nadie, y la planificadora pidió preferir un falso «terminó» a un botón presionado para siempre.
+- **Límites: cuándo el estado puede desfasarse.**
+  - **Dictado continuo.** Si macOS confirma una frase y sigue escuchando, la app ya lo dio por terminado. El botón se suelta mientras el micrófono del sistema sigue abierto, y un clic inicia otro dictado.
+  - **Lo que borra la composición** (Esc, una tecla que va al programa, pegar, ⌫ sobre una selección) avisa al botón y, si había texto marcado, le pide al sistema que lo suelte, en diferido y fuera de los préstamos de gpui (auditoría, 5).
+  - **Silencio más corto.** Si macOS para antes de 30 s sin haber oído nada, el botón queda presionado hasta que se cumplan. Un clic en ese rato «detiene» algo que ya no corría; no hace daño, solo cuesta un clic más.
+  - **Silencio más largo.** Si macOS escucha más de 30 s sin marcar nada, el botón se suelta antes de tiempo, y un clic iniciaría otro dictado.
+  - **Esc** que el sistema consume no llega a la terminal. Cuenta igual si el sistema confirma o deja de marcar.
+  - **`discardMarkedText` y `stopDictation:`** se probaron solo para ver que existen y compilan. Que el texto aparezca una sola vez y que el micrófono del sistema se cierre lo verifica Jhon con la voz.
+- **Se ve presionado, no solo resaltado.**
+  - Mientras dicta, el botón tiene fondo de acento, ícono en `on_accent` y un borde de 1 px del color de la ventana, como un botón alternado. Se ve igual con o sin el puntero encima.
+  - Al pasar el puntero, en cambio, solo toma `surface_active`.
+  - Los colores salen de `Palette::pressed()`. Un test exige 4,5:1 del ícono sobre ese fondo en las siete paletas (H-012) y que el fondo sea distinto del de `hover`.
+  - Se descartó el ícono en acento sobre `surface_active`, porque no llega a 4,5:1 en `graphite` (2,6), `sand` (3,3), `mist` (3,5) ni `paper` (4,1).
+  - Solo se ve presionado el botón del panel cuya sesión en pantalla está dictando.
+  - La etiqueta dice «Stop dictation» / «Detener dictado».
+  - La terminal emite `DictationChanged` cada vez que cambia su estado, y el área de trabajo se repinta solo entonces.
+- **El ícono es SVG.**
+  - Es un micrófono propio de trazo simple, `crates/app/assets/icons/microphone.svg`, de 16 px, sin licencia de terceros.
+  - Se pinta con `text_color`, así que sigue al tema.
+  - Va embebido en el binario con `include_bytes!` en un `AssetSource` (`app_shell/assets.rs`) registrado al crear la aplicación. No se lee nada del disco en tiempo de ejecución.
 
 ## D-72 · Variantes de color por modo
 
@@ -1493,3 +1548,82 @@ Borrar desde la barra lateral no cambia: pide confirmación, cierra el programa 
   - **Límites:**
     - un `claude` que cambió de conversación por dentro (`/clear`, `/resume`; D-60) sigue nombrando la vieja en su línea de comando. Si quedó huérfano, la sesión se hiberna aunque ese proceso siga vivo;
     - con un `claude_path` cuyo programa no se llama `claude` (un envoltorio con otro nombre), su línea de comando no se reconoce como de `claude`, y un huérfano real tampoco: la sesión se hiberna.
+
+## D-78 · La rueda nunca es teclas, y ⌫ borra la selección del prompt
+
+*2026-12-07, encargo 3F-c, rama `feat/dictado`. Los números D-74 a D-77 están en `feat/navegador`.*
+
+- **La rueda y el touchpad nunca se convierten en teclas** (H-014).
+  - **El bug.** En Claude Code, el touchpad mostraba el historial de prompts («History 11/13»). `on_scroll` mandaba flechas arriba y abajo en la pantalla alterna con el modo 1007 (alternate scroll). Jhon quiere el historial solo con las flechas del teclado.
+  - **Ahora lo decide una política pura** (`terminal_view/wheel.rs`), en este orden:
+    1. si el programa pidió reporte de ratón (1000, 1002 o 1003), la rueda le llega como evento de ratón: botones 64 y 65 en la celda del puntero, como en xterm y Ghostty. Se usa la forma SGR (1006) o la clásica, y la clásica con coordenadas UTF-8 (1005). La clásica no puede nombrar columnas ni filas más allá de 223; ahí no se manda nada, como hace xterm;
+    2. en la pantalla alterna sin reporte de ratón, no hace nada;
+    3. en la pantalla normal, desplaza el historial de la terminal, como antes.
+  - Se ignora el modo 1007.
+  - **El reporte gana también en la pantalla normal.** Un programa que pidió el ratón fuera de la pantalla alterna recibe la rueda, como en xterm.
+  - **Solo se reporta la rueda.** Clics y arrastres siguen siendo selección local aunque el programa haya pedido el ratón: copiar con el ratón importa más que los clics dentro de Claude Code. Si un programa los necesitara, es otra decisión.
+  - **Sin modificadores en el reporte.** Shift, Alt y Ctrl no se suman al botón.
+  - **Un movimiento manda como máximo 64 reportes,** para que un gesto rápido del touchpad no inunde al programa.
+  - **La celda del puntero siempre está en la grilla** (auditoría, 7). Con el puntero en el margen o más allá del borde, se toma la celda más cercana (`cell_of.rs`), y el reporte nunca nombra una columna o fila que el programa no tiene.
+- **Registro de modos.** Con `LITHEMUX_MODE_LOG=1`, la terminal escribe en stderr cada cambio de la pantalla alterna, de los modos de ratón (1000, 1002, 1003, 1005, 1006, 1007) y de la visibilidad del cursor (25), con nombre y número. Solo nombra modos, nunca lo que escribe el programa. Sirve para saber qué pide Claude Code sin correrlo en pruebas.
+- **⌫ con el prompt seleccionado lo borra completo**, como en cmux (`terminal_view/erase_selection.rs`).
+  - **Cuándo:** solo con ⌫ sin modificadores y con una selección no vacía que termina en el cursor. Cuenta como tal si termina en la celda del cursor, en el carácter anterior o más allá sobre celdas en blanco: arrastrar un poco de más es lo normal.
+  - **Qué manda:** solo DEL, tantos como caracteres tenga la selección, con un tope de 4096. Después limpia la selección. Nunca flechas ni otras teclas.
+  - **Cómo cuenta,** pensado para Claude Code, que dibuja su caja con filas «duras»:
+    - en la primera fila, los caracteres desde el inicio de la selección hasta el último escrito, sin la sangría si la selección empieza dentro de ella (auditoría, 2). Un triple clic o un arrastre desde el borde sobre «  botón por favor» manda 15 DEL, no 17;
+    - en las siguientes, sin la sangría inicial;
+    - en la última, hasta el cursor;
+    - más uno por cada salto de fila, porque el espacio donde se partió la línea desaparece;
+    - por carácter de Unicode, no por byte ni por celda: una letra acentuada o una ancha es un DEL.
+  - **Una fila que la terminal partió sola** (la marca WRAPLINE, como en zsh) está llena y sigue tal cual (auditoría, 8):
+    - se cuenta completa, hasta la última columna, así que un espacio tecleado al final es un carácter;
+    - ese salto no cuenta;
+    - los blancos al inicio de la fila siguiente son espacios tecleados, no sangría.
+  - **Con el cursor oculto** (DECTCEM apagado), ⌫ hace lo de siempre (auditoría, 9): su lugar no dice dónde escribe el usuario. **Pendiente:** si Claude Code oculta el cursor de la terminal y dibuja el suyo, el borrado de la selección no se aplicará allí. El registro de modos dice ahora si el programa lo oculta («cursor shown (25)»), y Jhon lo comprueba en el paso 12.
+  - **Si la selección no termina en el cursor** (texto de la salida de arriba, o una parte del medio), ⌫ hace lo de siempre y la selección se limpia.
+  - **Una selección de más de 256 filas** no se toma como un prompt: ⌫ hace lo de siempre.
+  - **Límites:**
+    - **contar de más solo pasa si la selección empieza en el prompt o antes.** Se cuentan «❯ » y las filas de salida seleccionadas. Un DEL de más al principio del prompt no hace nada, ni en Claude Code ni en zsh;
+    - **desde la mitad del texto, el conteo es exacto si ningún corte de fila partió una palabra.** Si Claude Code partió una palabra sin espacio, sobra un DEL por cada corte y se borra un carácter de antes de la selección;
+    - una fila vacía dentro del prompt cuenta como un salto de línea;
+    - los caracteres combinantes (una tilde aparte de su letra) no se cuentan.
+  - Lo cubren tests de la política y otros sobre un emulador real con el prompt de la captura de Jhon.
+
+## D-79 · Cerrar un panel desde su barra
+
+*2026-12-07, encargo 3F-d, rama `feat/dictado`.*
+
+- **El botón.**
+  - Va al final de la barra de cada panel, después de ◎, separado por un divisor fino.
+  - Su ícono es un SVG propio, del mismo estilo que el micrófono: un panel con una cruz dentro. Así no se confunde con la cruz de una pestaña.
+  - **Solo aparece cuando hay más de un panel** (`close_policy::can_close_panes`).
+  - Su tooltip dice «Cerrar panel (⇧⌘W)» / «Close pane (⇧⌘W)».
+  - Es `flex_none`, como los demás botones: no se corta en un panel angosto (regla «Never cut»).
+- **Hace lo mismo que «Cerrar panel» y cmd+shift+W:** llama a `Workspace::close_pane`.
+  - **Discrepancia con el encargo,** que decía «no mata procesos». Hoy `close_pane` cierra cada sesión del panel con `Live::close` → `SessionHost::close`, que termina su programa, igual que cerrar sus pestañas una a una.
+  - Las sesiones siguen en la barra lateral, sin borrarse. No se pide confirmación, como hoy.
+  - Se mantuvo ese comportamiento, que es un solo camino con el atajo y el menú. Si la planificadora quiere que el botón deje los programas corriendo, es un cambio de `close_pane` para los tres caminos.
+- **El foco pasa a un panel vecino.**
+  - Al cerrarse el panel con foco, el foco va al panel anterior en orden de lectura, o al siguiente si era el primero. Antes iba siempre al primero.
+  - Es un cambio de `Layout` en `core` y vale también al cerrar la última pestaña de un panel.
+- **cmd+w en un panel sin pestañas** («Open a session from the sidebar, or start a terminal.») cierra ese panel, salvo que sea el único (`close_policy::close_tab_step`).
+- **Al unir con `feat/navegador`:** allí un panel puede mostrar pestañas de página (`page-<n>`). El botón y cmd+w deben respetarlas: un panel con solo páginas no está vacío. Además, `close_pane` allá devuelve solo sesiones y deja ir las páginas.
+
+## D-80 · Dos avisos de `serde_json` sin versión corregida
+
+*2026-12-07, ronda de la auditoría del 3F-b/c/d, rama `feat/dictado`.*
+
+- **Qué falla.** `cargo deny check advisories` marca `serde_json` 1.0.154 por dos avisos nuevos, sin versión corregida:
+  - RUSTSEC-2026-0649: deserializar un `RawValue` desde un `Map` se salta la validación del JSON;
+  - RUSTSEC-2026-0650: parsear un `Value` de entrada no confiable puede desbordar la pila.
+- **De dónde viene.** Lo traen gpui, `http_client` y `schemars`; la característica `raw_value` la activa gpui. `Cargo.lock` no cambió en estos encargos.
+- **Qué JSON parsea la app**, revisado en el código:
+  - **el stdin del hook** (`hook_event/domain/hook_input.rs`): lo escribe Claude Code, un proceso local del mismo usuario;
+  - **el socket de eventos** (`session_host/event_socket.rs`): un socket Unix con permisos 0600, que lee como máximo 1024 bytes por mensaje. Con eso no hay anidamiento capaz de desbordar la pila. Solo lo escribe `lithemux-hook`;
+  - **el diseño guardado** (`workspace/domain/stored_layout.rs`): la base propia de la app;
+  - **el archivo de sesión de cmux** (`import/infrastructure/cmux_session_file.rs`): un archivo local del usuario, leído solo cuando él importa;
+  - **los textos de la interfaz** son TOML, no JSON. `platform/process/capture.rs` no parsea JSON;
+  - **ningún código propio usa `RawValue`.**
+- **Nada viene de la red ni de páginas web.** En `feat/navegador`, la IPC de las páginas (`crates/webview/src/message.rs`) son textos simples (`click`, `key:cmd-N`) que se comparan sin `serde_json`. `wry` 0.57.2 no depende de `serde_json`.
+- **Decisión.** Los dos avisos van a `ignore` de `deny.toml`, con la razón y «review by 2027-03-07», como los de D-15.
+- **Hay que revisarlo antes** si la app empieza a parsear JSON de la red o de una página, o si sale una versión corregida de `serde_json`.

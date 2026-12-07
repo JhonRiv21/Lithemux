@@ -459,18 +459,18 @@ open --env LITHEMUX_IME_LOG=1 --stderr ~/Desktop/dictado-ime.log -a "lithemux Di
 
 ### 1. Lo dictado llega con tildes, ñ y puntuación
 
-- Pon el foco en el shell y pulsa el 🎤 de su barra de pestañas.
+- Pon el foco en el shell y pulsa el micrófono de su barra de pestañas.
 - Dicta «el niño comió piña, ¿verdad?».
 - Debe aparecer tal cual en la línea del shell, **sin ejecutarse**.
 - Guarda `~/Desktop/dictado-ime.log`. Ahí se ve si el texto llegó como `replace_and_mark_text_in_range` y después `replace_text_in_range`.
 
 ### 2. El botón lleva el texto a su panel
 
-- Deja el foco en el panel de la izquierda y pulsa el 🎤 del panel de la derecha. El texto cae a la derecha.
-- Pulsa cmd+f (búsqueda de la barra lateral) y luego el 🎤 de un panel: el texto cae en ese panel, no en la búsqueda.
+- Deja el foco en el panel de la izquierda y pulsa el micrófono del panel de la derecha. El texto cae a la derecha.
+- Pulsa cmd+f (búsqueda de la barra lateral) y luego el micrófono de un panel: el texto cae en ese panel, no en la búsqueda.
 - Abre la paleta (cmd+p) y pulsa cmd+alt+M: la paleta se cierra y el texto cae en el panel que tenía el foco.
 - Repite con «Edición → Dictar».
-- **La barra no se corta:** con tres pestañas en un panel angosto, se ven los cinco botones (+ 🎤 ◫ ⊟ ◎). Las pestañas se estrechan y se desplazan.
+- **La barra no se corta:** con tres pestañas en un panel angosto, se ven los cinco botones (+, micrófono, ◫, ⊟, ◎). Las pestañas se estrechan y se desplazan.
 
 ### 3. Nunca se envía Enter
 
@@ -479,20 +479,20 @@ open --env LITHEMUX_IME_LOG=1 --stderr ~/Desktop/dictado-ime.log -a "lithemux Di
 
 ### 4. Con Claude Code, el texto provisional no llega
 
-- En el panel de Claude Code, pulsa el 🎤 y dicta despacio una frase larga.
+- En el panel de Claude Code, pulsa el micrófono y dicta despacio una frase larga.
 - Mientras hablas, el texto se ve subrayado en la superposición de composición. Claude no recibe nada hasta que el dictado termina, y entonces la frase llega entera, una vez.
 - Si al terminar la frase **no** llega, anótalo: es el caso de `unmarkText` de D-71.
 - Guarda la traza: si la frase no llegó, debe verse un `unmark_text` sin `replace_text_in_range` después.
 
 ### 5. Cambiar de panel mientras se dicta
 
-- Pulsa el 🎤 del shell y, a media frase, cambia de panel con cmd+alt+→.
-- Lo provisional desaparece del shell sin enviarse.
-- Anota dónde cae el final de la frase: en el panel nuevo o en ninguno. Es el límite de D-71: una sola vista nativa por ventana.
+- Pulsa el micrófono del shell y, a media frase, cambia de panel con cmd+alt+→.
+- **Desde el 3F-b,** lo dicho hasta ahí se queda escrito en el shell, sin ejecutarse, y el dictado termina: el micrófono del shell deja de verse presionado.
+- Anota si algo de la frase cae también en el panel nuevo. No debería: la app le pide al sistema que suelte su composición y que deje de escuchar.
 
 ### 6. Con el dictado apagado en macOS
 
-- Apaga Ajustes del Sistema → Teclado → Dictado y pulsa el 🎤.
+- Apaga Ajustes del Sistema → Teclado → Dictado y pulsa el micrófono.
 - Anota qué pasa:
   - macOS ofrece activarlo, en una alerta suya;
   - o aparece «macOS no inició el dictado…».
@@ -508,10 +508,82 @@ open --env LITHEMUX_IME_LOG=1 --stderr ~/Desktop/dictado-ime.log -a "lithemux Di
 
 ### 9. Casos de borde
 
-- El 🎤 de un panel vacío muestra «Abre una sesión en este panel para dictar en ella» y no abre el dictado.
-- El 🎤 de una sesión detenida o abierta en otro lado muestra «Esta sesión no está corriendo».
+- El micrófono de un panel vacío muestra «Abre una sesión en este panel para dictar en ella» y no abre el dictado.
+- El micrófono de una sesión detenida o abierta en otro lado muestra «Esta sesión no está corriendo».
 - Mira el menú Edición: si macOS añadió su propio «Iniciar dictado…» además de «Dictar», anótalo. «Dictar» muestra ⌥⌘M a su lado.
 - En español y en inglés (Ajustes → Idioma), el botón dice «Dictar» / «Dictate» al pasar el puntero.
+
+- [ ] PASA  - [ ] FALLA
+
+### 10. Detener con el mismo botón (3F-b)
+
+Abre la app con la traza, como en el paso 3 de la preparación.
+
+- **El caso del bug.** En el panel de Claude Code, pulsa el micrófono y dicta una frase larga. Sin esperar, pulsa **el mismo** micrófono:
+  - la frase queda escrita en Claude Code, **una sola vez** y sin enviarse;
+  - el micrófono deja de verse presionado y el del sistema se cierra;
+  - en la traza, después de lo marcado no debe verse `focus false`.
+- **Presionado, no resaltado.** Mientras escucha, el botón tiene fondo de acento y un borde fino, también con el puntero lejos. Al pasar el puntero por el de otro panel, ese solo se aclara. Míralo en una paleta oscura y en una clara.
+- **Solo un panel.** Con dos paneles, dicta en uno: el micrófono del otro no se ve presionado.
+- **La etiqueta.** Mientras escucha, al pasar el puntero dice «Detener dictado»; si no, «Dictar».
+- **Menú y atajo.** Empieza con cmd+alt+M y detén con cmd+alt+M; luego empieza con el botón y detén con «Edición → Dictar». En los dos casos el texto queda una vez.
+- **Se suelta solo.** El botón deja de verse presionado en cada caso:
+  - pulsas Esc;
+  - haces clic en el otro panel;
+  - terminas con la tecla de dictado de macOS;
+  - empiezas a dictar, no dices nada y esperas: anota a los cuántos segundos se cierra el micrófono del sistema y a los cuántos se suelta el botón (la app espera 30 s);
+  - cierras la pestaña mientras escucha (cmd+w): anota si el micrófono del sistema se cierra y si la frase cae en otro panel.
+- **Tecla muerta.** Escribe `´` y, sin la vocal, haz clic en el otro panel: en el primero queda `´` escrito, como en una vista de texto de macOS. Mientras la `´` espera la vocal, el micrófono **no** se ve presionado.
+- **Después de teclear.** Escribe «a», dicta «hola» y detén con el botón: queda «ahola», sin repetir «hola».
+- **Doble clic rápido** en el micrófono: no queda un dictado abierto ni el botón presionado.
+- **Cambio de panel con la tecla de macOS.** Empieza a dictar con la tecla de dictado del sistema (no con el botón) y cambia de panel: lo dicho queda en el primero. Anota si el dictado sigue escribiendo en el panel nuevo: es un límite conocido (D-71).
+- **El ícono.** Es un micrófono dibujado, no un emoji. Sigue el color del tema al cambiar de paleta.
+
+- [ ] PASA  - [ ] FALLA
+
+### 11. La rueda y el touchpad (3F-c)
+
+- Abre la app con el registro de modos, además de la traza:
+
+```sh
+open --env LITHEMUX_MODE_LOG=1 --stderr ~/Desktop/modos.log -a "lithemux Dictado"
+```
+
+- En Claude Code, desplaza con el touchpad arriba y abajo varias veces: **nunca** aparece «History n/m» ni cambia el prompt.
+- Anota qué hace la vista de Claude Code:
+  - si se desplaza, es que pidió el ratón y recibe la rueda;
+  - si no pasa nada, no lo pidió.
+- Guarda `~/Desktop/modos.log`: dice qué modos pidió Claude Code. Mándaselo a la planificadora.
+- En un shell con salida larga (`seq 500`), el touchpad desplaza el historial como antes.
+- Con `less` o `vim` abiertos, el touchpad no mueve el cursor del programa con flechas.
+- Las flechas del teclado siguen mostrando el historial de prompts en Claude Code.
+
+- [ ] PASA  - [ ] FALLA
+
+### 12. ⌫ borra la selección del prompt (3F-c)
+
+- En Claude Code, escribe un prompt que ocupe dos filas.
+- Selecciónalo con el ratón desde su primera letra hasta el final y pulsa ⌫: se borra entero y la selección desaparece.
+- Repite seleccionando desde «❯ »: también se borra entero, sin tocar nada de arriba.
+- Selecciona solo la última palabra hasta el final y pulsa ⌫: se borra solo esa palabra.
+- Con tildes y ñ («canción ñandú»): se borra exacto.
+- Selecciona texto de la salida de arriba y pulsa ⌫: se borra un solo carácter del prompt, como siempre, y la selección desaparece.
+- En zsh, con una línea larga que la terminal partió, selecciona desde la mitad hasta el final y pulsa ⌫: se borra justo lo seleccionado.
+- Con triple clic sobre una fila de continuación («  botón por favor») y ⌫: se borra solo esa fila, sin letras de la de arriba.
+- **Si en Claude Code ⌫ borra un solo carácter con el prompt seleccionado,** mira en `~/Desktop/modos.log` si aparece «-cursor shown (25)»: Claude Code oculta el cursor de la terminal, y con el cursor oculto el borrado de la selección no se aplica (D-78). Anótalo para la planificadora.
+- **Límite conocido:** si Claude Code partió una palabra en dos filas y seleccionas desde la mitad del texto, puede borrarse una letra de más antes de la selección. Anota si lo ves.
+
+- [ ] PASA  - [ ] FALLA
+
+### 13. Cerrar un panel (3F-d)
+
+- Con un solo panel, no hay botón de cerrar panel al final de la barra.
+- Divide a la derecha y hacia abajo (cmd+d, cmd+shift+d). Cada panel muestra al final de su barra, tras un divisor, un ícono de panel con una cruz. No se confunde con la cruz de una pestaña.
+- Al pasar el puntero dice «Cerrar panel (⇧⌘W)».
+- Púlsalo en un panel vacío: el panel se cierra y el foco pasa a un panel vecino.
+- Púlsalo en un panel con una sesión: el panel se cierra y la sesión sigue en la barra lateral. Hoy su programa termina, como con cmd+shift+W (D-79).
+- En un panel vacío, pulsa cmd+w: se cierra el panel. En el único panel, vacío, cmd+w no hace nada.
+- Con un panel angosto y varias pestañas, el botón sigue visible.
 
 - [ ] PASA  - [ ] FALLA
 

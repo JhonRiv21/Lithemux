@@ -41,7 +41,7 @@ webview-spike = ["dep:lithemux-webview-spike"]
 
 [target.'cfg(target_os = "macos")'.dependencies]
 lithemux-webview-spike = { workspace = true, optional = true }
-# PLAN §3F: the 🎤 button and «Edit → Dictate».
+# PLAN §3F: the dictation button and «Edit → Dictate».
 lithemux-macos-dictation.workspace = true
 
 [dev-dependencies]

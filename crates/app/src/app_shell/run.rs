@@ -5,6 +5,7 @@ use std::process::ExitCode;
 
 use gpui::{App, AppContext};
 
+use super::assets::Assets;
 use super::live::Live;
 use super::{headless, window};
 use crate::launch_arguments::LaunchRequest;
@@ -49,7 +50,8 @@ pub fn run(request: LaunchRequest) -> ExitCode {
         });
         return ExitCode::SUCCESS;
     }
-    gpui_platform::application().run(move |cx: &mut App| {
+    let application = gpui_platform::application().with_assets(Assets);
+    application.run(move |cx: &mut App| {
         let live = cx.new(|cx| Live::new(host, db, home, changes, cx));
         window::open(live, cx);
     });

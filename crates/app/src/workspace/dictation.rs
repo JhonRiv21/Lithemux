@@ -1,19 +1,23 @@
-//! Dictating into a session (PLAN §3F): the 🎤 button of each pane, and
-//! «Edit → Dictate» with its shortcut. The words come in through the
-//! terminal's input client (`terminal_view/ime.rs`), as typed text does;
-//! nothing here writes to the program, so nothing here can send Return.
+//! Dictating into a session (PLAN §3F): the dictation button of each pane,
+//! and «Edit → Dictate» with its shortcut. The same button stops what it
+//! started (3F-b). The words come in through the terminal's input client
+//! (`terminal_view/ime.rs`), as typed text does; nothing here writes to the
+//! program, so nothing here can send Return.
 
-use gpui::{Action, App, Context, KeyBinding, Window};
+use gpui::{Action, App, Context, Entity, KeyBinding, Window};
 
-use super::dictation_policy::{DictationTarget, dictation_target};
+use super::dictation_policy::{
+    Dictation, DictationStep, DictationTarget, dictation_step, dictation_target,
+};
 use super::view::Workspace;
+use crate::terminal_view::TerminalView;
 
 /// The button, the menu and the shortcut all send this one action, handled
 /// by the main window, so they take a single path.
 #[derive(Clone, PartialEq, Default, Debug, Action)]
 #[action(namespace = workspace, no_json)]
 pub struct Dictate {
-    /// The pane of the 🎤 button that asked; `None` from the menu or the
+    /// The pane of the button that asked; `None` from the menu or the
     /// shortcut, for the pane in focus.
     pub pane: Option<u32>,
 }
@@ -30,7 +34,8 @@ pub fn bind_keys(cx: &mut App) {
 
 impl Workspace {
     /// The keyboard goes to the terminal of the pane, and macOS starts
-    /// dictating into it.
+    /// dictating into it; if it already was, the dictation stops there and
+    /// what was said stays.
     pub fn dictate(&mut self, button: Option<u32>, window: &mut Window, cx: &mut Context<Self>) {
         let target = {
             let live = self.live.read(cx);
@@ -39,11 +44,14 @@ impl Workspace {
                 shown.contains_key(session) && live.host.is_running(session)
             })
         };
-        let notice = match target {
-            DictationTarget::NoPane => return,
-            DictationTarget::EmptyPane => Some("workspace.nothing_to_dictate_into"),
-            DictationTarget::NotRunning => Some("workspace.session_not_running"),
-            DictationTarget::Terminal(_) => None,
+        let step = dictation_step(target, |session| self.dictation_in(session, cx));
+        let notice = match &step {
+            DictationStep::Nowhere(DictationTarget::NoPane) => return,
+            DictationStep::Nowhere(DictationTarget::EmptyPane) => {
+                Some("workspace.nothing_to_dictate_into")
+            }
+            DictationStep::Nowhere(_) => Some("workspace.session_not_running"),
+            DictationStep::Start(_) | DictationStep::Stop(_) => None,
         };
         self.notice = notice.map(|key| self.texts.get(key));
         #[cfg(all(feature = "webview-spike", target_os = "macos"))]
@@ -51,9 +59,52 @@ impl Workspace {
             self.browsers.choose(self.layout.active_pane().id, false);
         }
         self.changed(window, cx);
-        if notice.is_none() {
-            Self::start_dictation_soon(window, cx);
+        match step {
+            DictationStep::Start(session) => {
+                if let Some(shown) = self.shown.get(&session) {
+                    let token = shown.view.update(cx, |view, cx| view.listen(cx));
+                    Self::start_dictation_soon(session, token, window, cx);
+                }
+            }
+            DictationStep::Stop(session) => {
+                if let Some(shown) = self.shown.get(&session) {
+                    shown.view.update(cx, |view, cx| view.stop_dictating(cx));
+                }
+            }
+            DictationStep::Nowhere(_) => {}
         }
+    }
+
+    /// What the terminal of a session says of a dictation into it.
+    pub(super) fn dictation_in(&self, session: &str, cx: &App) -> Dictation {
+        self.shown
+            .get(session)
+            .map(|shown| {
+                let view = shown.view.read(cx);
+                Dictation {
+                    asked: view.asked_to_dictate(),
+                    composing: view.is_composing(),
+                }
+            })
+            .unwrap_or_default()
+    }
+
+    /// Whether the session on show in a pane is being dictated into: its
+    /// button looks pressed and offers to stop. Not once its program ended.
+    pub(super) fn is_dictating_in_pane(&self, pane: u32, cx: &App) -> bool {
+        let live = self.live.read(cx);
+        self.layout
+            .pane(pane)
+            .and_then(|pane| pane.active_session())
+            .filter(|session| live.host.is_running(session))
+            .is_some_and(|session| self.dictation_in(session, cx).in_progress())
+    }
+
+    /// A terminal that goes off screen (its tab closed, its session gone or
+    /// started again) ends the dictation into it: what was said is written
+    /// there, and the system stops before it writes in another one.
+    pub(super) fn end_the_dictation_of(view: &Entity<TerminalView>, cx: &mut App) {
+        view.update(cx, |view, cx| view.leave(cx));
     }
 
     /// Once a frame with the terminal in focus is drawn, it is the text
@@ -61,13 +112,30 @@ impl Workspace {
     /// outside every borrow of gpui: AppKit may call the view back at once,
     /// or open its own alert with a run loop inside, as gpui's own
     /// platform code defers such calls.
-    fn start_dictation_soon(window: &mut Window, cx: &mut Context<Self>) {
-        cx.on_next_frame(window, |_, window, cx| {
-            cx.on_next_frame(window, |_, window, cx| {
+    /// A stop that comes first cancels it (audit of 3F-b, 10).
+    fn start_dictation_soon(
+        session: String,
+        token: u64,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        cx.on_next_frame(window, move |_, window, cx| {
+            cx.on_next_frame(window, move |_, window, cx| {
                 cx.spawn_in(window, async move |this, cx| {
+                    let wanted = this.update(cx, |this, cx| {
+                        this.shown
+                            .get(&session)
+                            .is_some_and(|shown| shown.view.read(cx).still_listening(token))
+                    });
+                    if !matches!(wanted, Ok(true)) {
+                        return;
+                    }
                     if !start_dictation() {
                         let _ = this.update(cx, |this, cx| {
                             this.notice = Some(this.texts.get("workspace.dictation_unavailable"));
+                            if let Some(shown) = this.shown.get(&session) {
+                                shown.view.update(cx, |view, cx| view.dictation_ended(cx));
+                            }
                             cx.notify();
                         });
                     }

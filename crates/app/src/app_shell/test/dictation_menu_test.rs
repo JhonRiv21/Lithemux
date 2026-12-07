@@ -1,5 +1,5 @@
 //! PLAN §3F, option A: «Un atajo y una entrada de menú: "Edición → Dictar"»,
-//! which ask for the same thing as the 🎤 button of a pane.
+//! which ask for the same thing as the dictation button of a pane.
 
 use gpui::{Keystroke, MenuItem, Modifiers};
 

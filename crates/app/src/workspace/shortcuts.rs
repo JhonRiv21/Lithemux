@@ -4,6 +4,7 @@
 use gpui::{App, Context, Div, KeyBinding, actions, prelude::*};
 use lithemux_core::modules::workspace::Axis;
 
+use super::close_policy::{CloseStep, close_tab_step};
 use super::view::Workspace;
 
 pub(crate) const CONTEXT: &str = "Workspace";
@@ -99,8 +100,10 @@ pub(super) fn handle(root: Div, cx: &mut Context<Workspace>) -> Div {
                 this.close_browser(this.layout.active_pane().id, window, cx);
                 return;
             }
-            if let Some(session) = this.session_in_focus().map(str::to_string) {
-                this.close_tab(&session, window, cx);
+            match close_tab_step(&this.layout) {
+                CloseStep::Tab(session) => this.close_tab(&session, window, cx),
+                CloseStep::Pane(pane) => this.close_pane(pane, window, cx),
+                CloseStep::Nothing => {}
             }
         }))
         .on_action(cx.listener(|this, _: &ClosePane, window, cx| {

@@ -1,4 +1,4 @@
-//! The 🎤 button, «Edit → Dictate» and its shortcut, from anywhere in the
+//! The dictation button, «Edit → Dictate» and its shortcut, from anywhere in the
 //! main window (PLAN §3F): what covers the window closes first, as with
 //! cmd+f, and the workspace dictates into the button's pane or the one in
 //! focus.

@@ -1,0 +1,5 @@
+        match wheel_action(lines as i32, self.session.modes().wheel, cell) {
+            WheelAction::Scrollback(lines) => self.session.scroll(lines),
+            WheelAction::Report(bytes) => self.session.write(bytes),
+            WheelAction::Nothing => return,
+        }

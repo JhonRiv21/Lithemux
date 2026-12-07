@@ -14,7 +14,7 @@ use super::read_policy::sessions_being_read;
 use super::shortcuts;
 use crate::app_shell::live::Live;
 use crate::i18n::Texts;
-use crate::terminal_view::{TerminalSession, TerminalView};
+use crate::terminal_view::{DictationChanged, TerminalSession, TerminalView};
 use crate::theme;
 
 /// How long a divider must rest before its place is saved.
@@ -129,11 +129,21 @@ impl Workspace {
             tabs.filter_map(|id| Some((id.clone(), live.host.terminal(id)?)))
                 .collect()
         };
-        self.shown.retain(|id, _| {
-            terminals
-                .iter()
-                .any(|(with_terminal, _)| with_terminal == id)
-        });
+        let gone: Vec<String> = self
+            .shown
+            .iter()
+            .filter(|(id, shown)| {
+                !terminals.iter().any(|(with_terminal, terminal)| {
+                    with_terminal == *id && Rc::ptr_eq(&shown.terminal, &terminal.0)
+                })
+            })
+            .map(|(id, _)| id.clone())
+            .collect();
+        for id in gone {
+            if let Some(shown) = self.shown.remove(&id) {
+                Self::end_the_dictation_of(&shown.view, cx);
+            }
+        }
         let mut started = false;
         for (id, (terminal, wakes)) in terminals {
             let is_shown = self.shown.get(&id);
@@ -141,6 +151,9 @@ impl Workspace {
                 continue;
             }
             let view = cx.new(|cx| TerminalView::new(Rc::clone(&terminal), wakes, window, cx));
+            // The dictation button of its pane follows it (3F-b).
+            cx.subscribe(&view, |_, _, _: &DictationChanged, cx| cx.notify())
+                .detach();
             self.shown.insert(id, Shown { terminal, view });
             started = true;
         }

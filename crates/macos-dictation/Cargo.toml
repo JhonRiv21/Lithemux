@@ -5,12 +5,14 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "PLAN §3F: starts the dictation of macOS in the window that has the keyboard"
+description = "PLAN §3F: starts and stops the dictation of macOS in the window that has the keyboard"
 publish = false
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2.workspace = true
-objc2-app-kit.workspace = true
+# NSTextInputContext: to make the input method drop a confirmed
+# composition (3F-b). A feature of a crate already in Cargo.lock.
+objc2-app-kit = { workspace = true, features = ["NSTextInputContext"] }
 
 # The workspace forbids `unsafe`; this crate denies it instead, so that its
 # one exception, src/start.rs, can be allowed where it is (D-71). Keep the

@@ -4,7 +4,8 @@ use gpui::{AnyElement, Context, Stateful, Window, div, prelude::*, px, rgb};
 use lithemux_core::modules::session::Profile;
 use lithemux_core::modules::workspace::{Axis, Pane};
 
-use super::dictation::Dictate;
+use super::close_policy::can_close_panes;
+use super::icon_buttons::divider;
 use super::tab_drag::TabDrag;
 use super::tab_view::{TabInfo, id_of};
 use super::view::Workspace;
@@ -88,14 +89,7 @@ impl Workspace {
                     cx.listener(move |this, _, window, cx| this.new_terminal(pane_id, window, cx)),
                 ),
             )
-            .child(
-                enabled(button("dictate", "🎤", "workspace.dictate")).on_click(
-                    move |_, window, cx| {
-                        let pane = Some(pane_id);
-                        window.dispatch_action(Box::new(Dictate { pane }), cx);
-                    },
-                ),
-            )
+            .child(self.dictation_button(pane_id, cx))
             .child(
                 enabled(button("right", "◫", "workspace.split_right")).on_click(cx.listener(
                     move |this, _, window, cx| this.split(pane_id, Axis::Horizontal, window, cx),
@@ -111,6 +105,10 @@ impl Workspace {
                 pane_id,
                 cx,
             ))
+            .when(can_close_panes(&self.layout), |bar| {
+                bar.child(divider())
+                    .child(self.close_pane_button(pane_id, cx))
+            })
     }
 
     fn render_content(&self, pane: &Pane, cx: &mut Context<Self>) -> AnyElement {

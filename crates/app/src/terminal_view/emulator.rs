@@ -11,6 +11,7 @@ use alacritty_terminal::term::{Config, Term};
 use alacritty_terminal::vte::ansi::{Processor, Rgb};
 
 use super::look;
+use super::mode_log::trace_modes;
 use super::palette;
 use super::pty::GridSize;
 
@@ -93,7 +94,9 @@ impl Emulator {
 
     /// Returns when a synchronized update left open must be given up on.
     pub fn feed(&mut self, bytes: &[u8]) -> Option<Instant> {
+        let before = *self.term.mode();
         self.parser.advance(&mut self.term, bytes);
+        trace_modes(before, *self.term.mode());
         self.answer_color_requests();
         self.parser.sync_timeout().sync_timeout()
     }
@@ -106,7 +109,9 @@ impl Emulator {
             .sync_timeout()
             .is_some_and(|deadline| deadline <= now);
         if overdue {
+            let before = *self.term.mode();
             self.parser.stop_sync(&mut self.term);
+            trace_modes(before, *self.term.mode());
             self.answer_color_requests();
         }
         overdue

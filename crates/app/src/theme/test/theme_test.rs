@@ -66,6 +66,22 @@ fn text_on_the_accent_colors_can_be_read_in_every_palette() {
     }
 }
 
+// 3F-b: while it listens, the dictation button looks pressed, not only
+// lit as under the pointer, and its icon reads at 4.5:1 (H-012) in every
+// palette.
+#[test]
+fn a_pressed_button_can_be_read_and_told_from_one_under_the_pointer() {
+    for appearance in every_appearance() {
+        let palette = &scheme_of(appearance).ui;
+        let pressed = palette.pressed();
+        let ratio = contrast(pressed.icon, pressed.background);
+        assert!(ratio >= 4.5, "{appearance:?}: pressed icon is {ratio:.1}");
+        assert_ne!(pressed.background, palette.surface_active, "{appearance:?}");
+        assert_ne!(pressed.background, palette.sidebar, "{appearance:?}");
+        assert_ne!(pressed.edge, pressed.background, "{appearance:?}");
+    }
+}
+
 // Audit of 3G, 2: the dots of the cards say working, waiting for an
 // answer, idle and failed with these four colors; each one must be told
 // from the others at a glance. 15 in CIEDE2000 is a clear difference.

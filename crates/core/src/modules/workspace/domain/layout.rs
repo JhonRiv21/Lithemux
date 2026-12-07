@@ -232,14 +232,23 @@ impl Layout {
         }
     }
 
+    /// The focus goes to a neighbour: the pane before it in reading order,
+    /// or the one after it if it was the first.
     fn remove_if_empty(&mut self, pane: u32) {
         let is_empty = self.pane(pane).is_some_and(|pane| pane.tabs.is_empty());
+        let place = self.root.panes().iter().position(|id| *id == pane);
         if !is_empty || !self.root.remove_pane(pane) {
             return;
         }
         self.panes.retain(|kept| kept.id != pane);
         if self.active_pane == pane {
-            self.active_pane = self.root.panes()[0];
+            let left = self.root.panes();
+            let neighbour = place.map_or(0, |place| place.saturating_sub(1));
+            self.active_pane = left
+                .get(neighbour)
+                .or(left.first())
+                .copied()
+                .unwrap_or(pane);
         }
     }
 }

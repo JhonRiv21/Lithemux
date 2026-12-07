@@ -880,7 +880,7 @@ Corrida después del último cambio de código; después solo cambiaron document
 
 | Parte | Dónde |
 |---|---|
-| Botón 🎤 en la barra de cada panel, junto a «+» | `workspace/pane_view.rs` |
+| Botón de micrófono en la barra de cada panel, junto a «+» | `workspace/pane_view.rs` |
 | «Edición → Dictar» y cmd+alt+M, sin contexto de teclado (sirven desde la búsqueda y desde la paleta, que se cierra) | `app_shell/menus.rs`, `app_shell/dictation_flow.rs`, `workspace/dictation.rs` |
 | Dónde cae el texto: el panel del botón, o el que tiene el foco si se pidió desde el menú; nada si no hay una sesión con su programa corriendo | `workspace/dictation_policy.rs` (pura) |
 | El foco pasa a la terminal de ese panel y, dos cuadros después, se le pide el dictado a macOS | `Workspace::dictate` |
@@ -970,7 +970,7 @@ La primera corrida falló en la prueba de arquitectura: `lib.rs` del crate nuevo
 | 4 | Aviso de sesión que no corre | `DictationTarget` distingue panel vacío, sesión que no corre y panel inexistente. Texto nuevo: «Esta sesión no está corriendo» |
 | 5 | Atajo | Se queda ⌥⌘M, con la frase de D-71 corregida. El test de choques junta las cuatro tablas (área de trabajo, sesiones, barra de menús, copiar/pegar). El texto del botón ya no lleva el atajo |
 | 6 | Un solo camino | `Dictate { pane }`: el botón la despacha con su panel; el menú y el atajo, sin él. La atiende la ventana principal. El test que pasaba con código vacío se reescribió |
-| 7 | Barra recortada | Los botones son `flex_none`; las pestañas se estrechan y se desplazan. El 🎤 va justo después del «+». Reemplaza un punto de D-47 |
+| 7 | Barra recortada | Los botones son `flex_none`; las pestañas se estrechan y se desplazan. El micrófono va justo después del «+». Reemplaza un punto de D-47 |
 | 8 | Detalles | `menus` vuelve a ser privado. El tabulador también se vuelve espacio. La guía tiene la traza `LITHEMUX_IME_LOG` en los pasos 1 y 4 y dos pasos nuevos: cambiar de panel mientras se dicta y dictar con el dictado apagado |
 
 ### Pruebas que vi fallar antes del arreglo
@@ -1261,3 +1261,79 @@ Corrida después del último cambio de código; después solo cambió el reporte
 ### Lo que necesita a Jhon y a la planificadora
 
 - **Bloque 3E** de `F3-prueba-manual.md`, reescrito: cerrar la app antes de `--install` (y ver que se detiene si está abierta), la versión de revisión, el rechazo de un nombre ajeno y el pid reciclado con un home de prueba.
+
+## Encargos 3F-b, 3F-c y 3F-d · Detener el dictado, rueda, ⌫ y cerrar paneles
+
+*2026-12-07, rama `feat/dictado`, sobre a959493. Pedidos de Jhon tras probar el `.app` de «lithemux Dictado».*
+
+### Qué se hizo
+
+| Encargo | Qué | Dónde |
+|---|---|---|
+| 3F-b | Perder el foco con texto marcado lo confirma; `unmark_text` también | `terminal_view/composition.rs` (`confirm`), `view.rs`, `ime.rs` |
+| 3F-b | El sistema suelta su composición (`discardMarkedText`) y para (`stopDictation:`) | `crates/macos-dictation/src/input.rs`, `start.rs` |
+| 3F-b | El botón alterna: detiene lo que inició; el clic no le quita el foco a la terminal | `workspace/dictation_policy.rs` (`dictation_step`), `dictation.rs`, `icon_buttons.rs` |
+| 3F-b | Estado de dictado por terminal, con fin por silencio (30 s) | `terminal_view/dictation.rs`, `listening.rs` |
+| 3F-b | Botón presionado: fondo de acento, ícono `on_accent`, borde de 1 px | `theme/palette.rs` (`Palette::pressed`) |
+| 3F-b | Ícono SVG propio, embebido con un `AssetSource` | `crates/app/assets/icons/`, `app_shell/assets.rs`, `run.rs` |
+| 3F-c | La rueda nunca es teclas: reporte de ratón, historial o nada | `terminal_view/wheel.rs`, `pointer.rs`, `session.rs` |
+| 3F-c | Registro de modos con `LITHEMUX_MODE_LOG=1` | `terminal_view/mode_log.rs`, `emulator.rs` |
+| 3F-c | ⌫ con la selección que termina en el cursor la borra con DEL | `terminal_view/erase_selection.rs`, `selection_rows.rs`, `view.rs` |
+| 3F-d | Botón «Cerrar panel» con más de un panel; cmd+w cierra un panel vacío | `workspace/close_policy.rs`, `icon_buttons.rs`, `pane_view.rs`, `shortcuts.rs` |
+| 3F-d | Al cerrar el panel con foco, el foco va a un vecino | `core/.../workspace/domain/layout.rs` |
+| Lint | H-013 (descartar la composición) y H-014 (rueda → teclas) | `findings/` |
+
+Decisiones: D-71 (ampliada con el 3F-b), D-78 y D-79. Criterios nuevos en PLAN §3F. Pasos 10 a 13 en la guía.
+
+### Pruebas
+
+Escritas desde los encargos. Algunas las escribí con la implementación ya hecha. Para comprobar que detectan el fallo, apliqué mutaciones y las vi fallar, y después restauré el código:
+
+| Mutación | Pruebas que fallaron |
+|---|---|
+| `confirm` descarta lo marcado (el bug original) | 3 de `composition_test`, entre ellas `losing_the_focus_with_dictated_text_marked_keeps_it` |
+| El foco vuelve al primer panel (lo de antes) | `closing_the_pane_in_focus_gives_the_focus_to_a_neighbour` |
+| El salto de fila no cuenta | 2 de `erase_selection_test` y `jhons_prompt_of_two_rows_is_erased_whole` |
+
+Nuevas: `dictation_policy_test` (6 más), `listening_test` (5), `theme_test` (1), `composition_test` (3 nuevas y 1 reescrita), `wheel_test` (8), `mode_log_test` (3), `erase_selection_test` (10), `selection_rows_test` (4, sobre un emulador real), `close_policy_test` (5), `layout_test` (2) y `assets_test` (3).
+
+El test viejo `an_abandoned_composition_sends_nothing` usaba `unmark`, que ya no existe. Se reemplazó por `a_composition_the_input_method_takes_back_sends_nothing`, que cubre el caso real: el método de entrada deja de marcar.
+
+### Lo que necesita a Jhon y a la planificadora
+
+- **Con la voz**, pasos 10 a 12 de la guía: que el texto aparezca una sola vez al detener, que el micrófono del sistema se cierre con `stopDictation:` y los tiempos del fin por silencio. `discardMarkedText` y `stopDictation:` solo se comprobaron compilando y viendo que AppKit responde al selector.
+- **El registro de modos** de Claude Code (paso 11), para saber si recibe la rueda como ratón.
+- **Discrepancia del 3F-d:** «Cerrar panel» termina los programas de sus pestañas, como cmd+shift+W hoy. El encargo decía «no mata procesos». Se dejó un solo camino (D-79); cambiarlo es una decisión de la planificadora.
+
+### Ronda de correcciones de la auditoría del 3F-b/c/d
+
+| # | Hallazgo | Corrección |
+|---|---|---|
+| 1 | Texto repetido después de lo tecleado: `confirm` reemplazaba lo escrito | `confirm` agrega lo marcado a lo ya escrito y recuerda el rango; el mismo texto sobre ese rango no manda nada |
+| 2 | ⌫ contaba la sangría si la selección empezaba en el borde de una fila de continuación | La primera fila también salta la sangría |
+| 3a | Detener confirmaba antes de que el sistema diera el texto | Orden: `stopDictation:`, `discardMarkedText` y, 150 ms después, confirmar lo que siga marcado |
+| 3b | El texto final podía caer en el panel nuevo | Eco: lo confirmado al perder el foco no se escribe de nuevo en 1 s o menos (`echo_guard.rs`) |
+| 4 | Una tecla muerta o un IME presionaban el botón | En curso es solo el dictado que la app pidió |
+| 5 | `reset()` dejaba al sistema con su composición | `reset_the_composition`: avisa y suelta la composición en diferido |
+| 6 | Dictado con la tecla de macOS al cambiar de panel | Documentado como límite en D-71 |
+| 7 | La rueda podía reportar celdas fuera de la grilla | `cell_of` la limita a la última columna y fila |
+| 8 | Una fila partida por la terminal perdía su espacio final | Se cuenta completa; el test usa una fila llena |
+| 9 | Con el cursor oculto, ⌫ contaba desde un lugar sin sentido | No aplica el borrado; el registro de modos dice si el cursor se oculta |
+| 10 | Un doble clic podía arrancar un dictado después de detenerlo | Token por inicio; el inicio diferido comprueba que siga vigente |
+| 11 | `layout_test.rs` con 407 líneas | Partido en `layout_test.rs`, `layout_close_test.rs` y `layout_support.rs` |
+| — | `cargo deny`: RUSTSEC-2026-0649 y -0650 de `serde_json` | En `ignore` con razón y «review by 2027-03-07» (D-80): todo el JSON que se parsea es local |
+
+**Pruebas que vi fallar antes de corregir:**
+- `composition_test`, las 4 del hallazgo 1;
+- `erase_selection_test`, las 3 de los hallazgos 2 y 8;
+- `with_the_cursor_hidden_the_selection_is_not_erased` (9);
+- `hiding_the_cursor_is_named`, del registro;
+- `a_pointer_past_the_right_or_the_bottom_names_the_last_cell` (7);
+- `text_being_composed_alone_is_not_a_dictation_in_progress` (4);
+- `a_stop_before_the_start_runs_cancels_it` (10), que primero no compilaba.
+
+**Escritas junto con el código:**
+- `echo_guard_test` (3b): el módulo es nuevo;
+- `the_blanks_that_open_a_wrapped_row_are_characters`: pasó de entrada, y queda como guarda.
+
+Los cambios de orden del 3a y del reset (5) son llamadas a AppKit sin test automático: los comprueba Jhon con la voz.
