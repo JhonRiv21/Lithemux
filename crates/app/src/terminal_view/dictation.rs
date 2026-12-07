@@ -91,6 +91,19 @@ impl TerminalView {
     /// terminal drops the repeat. A dictation the app asked for ends with
     /// the focus; one started with the key of macOS does not (D-71).
     pub(super) fn lost_the_keyboard(&mut self, cx: &mut Context<Self>) {
+        if let Some(stop) = self.confirm_on_leaving(cx) {
+            // Outside every borrow of gpui: the input method may call the
+            // view back at once (D-71).
+            cx.spawn(async move |_, _| let_go_of_the_dictation(stop))
+                .detach();
+        }
+    }
+
+    /// What was being composed is confirmed here, and a dictation the app
+    /// asked for ends. Returns whether the system must still be told to let
+    /// go (and to stop, when true); the caller does it outside every borrow
+    /// of gpui, before anything else takes the keyboard.
+    pub fn confirm_on_leaving(&mut self, cx: &mut Context<Self>) -> Option<bool> {
         let was = self.is_dictating();
         let stop = self.listening.is_on();
         let had_marked = self.composition.is_composing();
@@ -103,12 +116,8 @@ impl TerminalView {
         });
         self.send(bytes, cx);
         self.end_listening();
-        if had_marked || stop {
-            // Outside every borrow of gpui: the input method may call the
-            // view back at once (D-71).
-            cx.spawn(async move |_, _| let_go_and_stop(stop)).detach();
-        }
         self.tell_if_changed(was, cx);
+        (had_marked || stop).then_some(stop)
     }
 
     /// The terminal goes off screen (its tab closed, its session gone or
@@ -133,7 +142,8 @@ impl TerminalView {
         let had_marked = self.composition.is_composing();
         self.composition.reset();
         if had_marked {
-            cx.spawn(async move |_, _| let_go_and_stop(false)).detach();
+            cx.spawn(async move |_, _| let_go_of_the_dictation(false))
+                .detach();
             cx.emit(DictationChanged);
         }
     }
@@ -189,7 +199,7 @@ fn stop_and_let_go() {
 /// The blur's order: what is marked was written already; drop it, then
 /// stop if the app asked for the dictation.
 #[cfg(target_os = "macos")]
-fn let_go_and_stop(stop: bool) {
+pub fn let_go_of_the_dictation(stop: bool) {
     lithemux_macos_dictation::input::discard_marked_text();
     if stop {
         lithemux_macos_dictation::start::stop_dictation();
@@ -200,4 +210,4 @@ fn let_go_and_stop(stop: bool) {
 fn stop_and_let_go() {}
 
 #[cfg(not(target_os = "macos"))]
-fn let_go_and_stop(_: bool) {}
+pub fn let_go_of_the_dictation(_: bool) {}

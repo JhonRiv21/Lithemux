@@ -11,7 +11,7 @@ use super::dictation_policy::{
 };
 use super::shown::Shown;
 use super::view::Workspace;
-use crate::terminal_view::TerminalView;
+use crate::terminal_view::{TerminalView, let_go_of_the_dictation};
 
 /// The button, the menu and the shortcut all send this one action, handled
 /// by the main window, so they take a single path.
@@ -128,11 +128,45 @@ impl Workspace {
     }
 
     /// The keyboard goes to a page (PLAN §3H): a dictation into a terminal
-    /// ends as when the terminal loses the focus. What was said is written
-    /// in that terminal, never in the page.
-    pub(super) fn let_the_terminals_go(&self, cx: &mut App) {
-        for shown in self.shown.values() {
-            Self::end_the_dictation_of(&shown.view, cx);
+    /// ends as when the terminal loses the focus, and what was said is
+    /// written there. Returns whether the system must still let go (and
+    /// stop, when true).
+    fn let_the_terminals_go(&self, cx: &mut App) -> Option<bool> {
+        self.shown
+            .values()
+            .filter_map(|shown| {
+                shown
+                    .view
+                    .update(cx, |view, cx| view.confirm_on_leaving(cx))
+            })
+            .reduce(|one, other| one || other)
+    }
+
+    /// The page takes the keyboard only once the system let go of a
+    /// dictation, or its text could land in the page (audit of the merge,
+    /// 1). Every way to a page by the keyboard passes here.
+    #[cfg(target_os = "macos")]
+    pub(super) fn give_a_page_the_keyboard(&mut self, tab: &str, cx: &mut Context<Self>) {
+        let Some(stop) = self.let_the_terminals_go(cx) else {
+            self.browsers.focus(Some(tab));
+            return;
+        };
+        self.browsers.hold_the_keyboard();
+        self.browsers.focus(Some(tab));
+        cx.spawn(async move |this, cx| {
+            let_go_of_the_dictation(stop);
+            let _ = this.update(cx, |this, _| this.browsers.release_the_keyboard());
+        })
+        .detach();
+    }
+
+    /// A click in a page: WebKit has taken the keyboard already, so what
+    /// the system still gives as final may reach the page (D-71).
+    #[cfg(target_os = "macos")]
+    pub(super) fn end_the_dictations_for_a_click(&self, cx: &mut Context<Self>) {
+        if let Some(stop) = self.let_the_terminals_go(cx) {
+            cx.spawn(async move |_, _| let_go_of_the_dictation(stop))
+                .detach();
         }
     }
 

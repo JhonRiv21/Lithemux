@@ -1446,7 +1446,9 @@ Borrar desde la barra lateral no cambia: pide confirmación, cierra el programa 
   - La terminal emite `DictationChanged` cada vez que cambia su estado, y el área de trabajo se repinta solo entonces.
 - **Con el navegador del 3H** (unión de `feat/dictado` en `main`, 7-dic-2026).
   - **Una página al frente no se dicta.** `dictation_target` da `PageOnShow`, y el panel dice «Este panel muestra una página: muestra una sesión para dictar en ella». No se escribe en la página ni en la terminal oculta detrás. El botón igual le da el foco a su panel.
-  - **Darle el teclado a una página** (clic en ella, su pestaña o cmd+N desde ella) termina el dictado de las terminales como si perdieran el foco: lo dicho se confirma en su terminal, nunca en la página (`let_the_terminals_go`, antes de que la página tome el teclado). **Límite:** si macOS aún tuviera el texto final y lo entregara a WebKit, la app no lo ve; Jhon lo comprueba.
+  - **Darle el teclado a una página** termina el dictado de las terminales como si perdieran el foco: lo dicho se confirma en su terminal, nunca en la página (`let_the_terminals_go`).
+  - **Por el teclado** (cmd+N, NextTab, NextPane, la pestaña de la página, abrir una página): la página toma el teclado solo **después** de que el sistema soltó el dictado (auditoría de la unión, 1). `give_a_page_the_keyboard` retiene el teclado (`Browsers::hold_the_keyboard`), y en una tarea fuera de los préstamos de gpui manda `discardMarkedText` y `stopDictation:`, con la vista de gpui todavía como primer respondedor. Recién entonces lo libera, y el WKWebView pasa a ser el cliente de texto. Todos esos caminos pasan por `focus_what_is_shown`.
+  - **Límite: un clic en la página.** WebKit toma el teclado en el mismo clic, antes de que la app se entere. Lo dicho ya se confirmó en la terminal, pero si macOS aún tuviera el texto final y lo entregara a WebKit, la app no lo ve. Jhon lo comprueba en el paso 14.
   - Los tooltips de los botones con ícono son los que no se tapan junto a una página (`tooltip::over_pages`).
 - **El ícono es SVG.**
   - Es un micrófono propio de trazo simple, `crates/app/assets/icons/microphone.svg`, de 16 px, sin licencia de terceros.
@@ -1731,6 +1733,6 @@ La auditoría comprobó con páginas de sonda que cualquier página podía abrir
   - **el archivo de sesión de cmux** (`import/infrastructure/cmux_session_file.rs`): un archivo local del usuario, leído solo cuando él importa;
   - **los textos de la interfaz** son TOML, no JSON. `platform/process/capture.rs` no parsea JSON;
   - **ningún código propio usa `RawValue`.**
-- **Nada viene de la red ni de páginas web.** En `feat/navegador`, la IPC de las páginas (`crates/webview/src/message.rs`) son textos simples (`click`, `key:cmd-N`) que se comparan sin `serde_json`. `wry` 0.57.2 no depende de `serde_json`.
+- **Nada viene de la red ni de páginas web.** En el navegador (3H), la IPC de las páginas (`crates/webview/src/message.rs`) son textos simples (`click`, `key:cmd-N`) que se comparan sin `serde_json`. `wry` 0.57.2 no depende de `serde_json`.
 - **Decisión.** Los dos avisos van a `ignore` de `deny.toml`, con la razón y «review by 2027-03-07», como los de D-15.
 - **Hay que revisarlo antes** si la app empieza a parsear JSON de la red o de una página, o si sale una versión corregida de `serde_json`.

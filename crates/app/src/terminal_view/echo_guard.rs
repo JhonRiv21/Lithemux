@@ -15,9 +15,13 @@ pub struct EchoGuard {
 }
 
 impl EchoGuard {
-    /// A terminal that lost the focus confirmed `text`.
+    /// A terminal that lost the focus confirmed `text`. A blur with
+    /// nothing to confirm leaves the last one as it was (audit of the
+    /// merge, 2).
     pub fn confirmed_on_blur(&mut self, text: &str, now: Instant) {
-        self.last = (!text.is_empty()).then(|| (text.to_string(), now));
+        if !text.is_empty() {
+            self.last = Some((text.to_string(), now));
+        }
     }
 
     /// Whether a final text the system gives is written. Not when the

@@ -45,3 +45,25 @@ fn cmd_w_in_the_only_pane_without_tabs_does_nothing() {
     let layout = Layout::single();
     assert_eq!(close_tab_step(&layout), CloseStep::Nothing);
 }
+
+// Merge with PLAN §3H: a page on show is the tab cmd+w closes.
+#[test]
+fn cmd_w_with_a_page_on_show_closes_the_page() {
+    let mut layout = Layout::single();
+    let pane = layout.open("a");
+    let page = layout.open_page(pane, "http://localhost:3000/");
+    assert_eq!(close_tab_step(&layout), CloseStep::Tab(page));
+}
+
+// Merge with PLAN §3H: a pane with only pages is not empty; cmd+w closes
+// its page, not the pane.
+#[test]
+fn a_pane_with_only_pages_is_not_empty() {
+    let mut layout = Layout::single();
+    let first = layout.active_pane().id;
+    layout.open("a");
+    let other = layout.split(first, Axis::Horizontal).unwrap();
+    let page = layout.open_page(other, "http://localhost:3000/");
+    layout.focus_pane(other);
+    assert_eq!(close_tab_step(&layout), CloseStep::Tab(page));
+}

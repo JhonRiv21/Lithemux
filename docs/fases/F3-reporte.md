@@ -1548,7 +1548,7 @@ Los cambios de orden del 3a y del reset (5) son llamadas a AppKit sin test autom
 ### Decisiones de significado
 
 - **Dictar con una página al frente** da `DictationTarget::PageOnShow`, con su aviso. No se escribe en la página ni en la terminal de detrás. Se quitó la rama del spike (`browsers.choose`). Test nuevo: `a_page_on_show_is_not_dictated_into`, que vi fallar antes de agregar el destino.
-- **Darle el teclado a una página termina el dictado de las terminales** como una pérdida de foco (`let_the_terminals_go`). Se llama en `focus_what_is_shown` y en `page_clicked`, antes de que la página tome el teclado.
+- **Darle el teclado a una página termina el dictado de las terminales** como una pérdida de foco (`let_the_terminals_go`). Por el teclado (`focus_what_is_shown`), la página toma el teclado solo después de que el sistema soltó el dictado (corregido en la auditoría de la unión). En `page_clicked`, WebKit ya lo tomó: queda como límite.
 - **3F-d con páginas:** cmd+w cierra la pestaña al frente, sea de sesión o de página, y un panel con solo páginas no está vacío. Cerrar un panel cierra sus páginas con el `close_pane` de `main`, y el foco al vecino sigue.
 - **La barra:** + micrófono ◫ ⊟ ◎ | cerrar panel, con `flex_none`. Los botones con ícono usan `tooltip::over_pages`.
 - **Rueda y ⌫:** viven en `TerminalView`, así que una página no los recibe. Las acciones de edición de la página no pasan por el borrado de selección, que solo mira ⌫ sin modificadores.
@@ -1557,3 +1557,19 @@ Los cambios de orden del 3a y del reset (5) son llamadas a AppKit sin test autom
 ### Pendiente para Jhon
 
 - El paso 14 de la guía: dictado y páginas, cmd+w y cierre con páginas, tooltips y menú Edición.
+
+### Correcciones de la auditoría de la unión (3383c27)
+
+| # | Hallazgo | Corrección |
+|---|---|---|
+| 1 | El teclado pasaba a la página antes de que el sistema soltara el dictado | `give_a_page_the_keyboard`: retiene el teclado de la página, manda `discardMarkedText` y `stopDictation:` en una tarea y después lo libera. Lo usan todos los caminos de teclado, que pasan por `focus_what_is_shown`. El clic en una página queda como límite (D-71) |
+| 2 | Un segundo blur, sin nada que confirmar, borraba el guardián de eco | `confirmed_on_blur("")` no toca el registro anterior |
+| 3 | Faltaba el test de cmd+w con páginas | `cmd_w_with_a_page_on_show_closes_the_page` y `a_pane_with_only_pages_is_not_empty` |
+| 4 | Documentos | Ruta de H-002 en `hallazgos.md`, «En el navegador (3H)» en D-80 y el comentario de `scripts/bundle.sh` |
+
+**Pruebas que vi fallar antes de corregir:**
+- `a_held_keyboard_reaches_the_page_only_when_released` y `a_keyboard_that_left_while_held_goes_to_no_page` (1): no compilaban;
+- `a_blur_with_nothing_to_confirm_keeps_the_last_one` (2);
+- las dos del 3, revirtiendo `close_tab_step` a `active_session()` y restaurándolo después.
+
+La tarea que encadena la parada del sistema y la entrega del teclado son llamadas a AppKit. Se prueba su estado (`Browsers` con una página falsa), no el orden real en AppKit: eso queda para el paso 14 de la guía.

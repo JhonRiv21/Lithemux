@@ -191,3 +191,32 @@ fn the_title_of_a_page_is_kept_for_its_tab() {
     browsers.set_title(&page, "   ");
     assert_eq!(browsers.title(&page), None);
 }
+
+// Audit of the merge, 1: while the system lets go of a dictation, a page
+// chosen for the keyboard does not take it yet. Its WebKit view would be
+// the input client, and the dictation's final text would land in the page.
+#[test]
+fn a_held_keyboard_reaches_the_page_only_when_released() {
+    let (layout, page) = a_page_on_show();
+    let (mut browsers, maker) = (Browsers::default(), Maker::default());
+    maker.follow(&mut browsers, &layout);
+    browsers.hold_the_keyboard();
+    browsers.focus(Some(&page));
+    assert!(!maker.seen(&page).focused.get());
+    browsers.release_the_keyboard();
+    assert!(maker.seen(&page).focused.get());
+}
+
+// The keyboard went elsewhere while it was held: releasing gives it to no
+// page.
+#[test]
+fn a_keyboard_that_left_while_held_goes_to_no_page() {
+    let (layout, page) = a_page_on_show();
+    let (mut browsers, maker) = (Browsers::default(), Maker::default());
+    maker.follow(&mut browsers, &layout);
+    browsers.hold_the_keyboard();
+    browsers.focus(Some(&page));
+    browsers.focus(None);
+    browsers.release_the_keyboard();
+    assert!(!maker.seen(&page).focused.get());
+}

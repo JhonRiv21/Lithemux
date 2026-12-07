@@ -86,7 +86,7 @@ if [ "$install" -eq 1 ]; then
   fi
 fi
 
-# 1. The binaries, without the browser spike, from where cargo puts them.
+# 1. The binaries, from where cargo puts them.
 manifest="$root/Cargo.toml"
 cargo build --release --locked --manifest-path "$manifest" \
   -p lithemux-app -p lithemux-cli -p lithemux-hook

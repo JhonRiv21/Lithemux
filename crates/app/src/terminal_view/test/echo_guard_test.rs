@@ -57,3 +57,15 @@ fn with_no_blur_everything_is_written() {
     guard.confirmed_on_blur("", Instant::now());
     assert!(guard.writes("", false, Instant::now()));
 }
+
+// Audit of the merge, 2: the blur that comes after the keyboard went to a
+// page has nothing left to confirm; it does not wipe what the first one
+// confirmed.
+#[test]
+fn a_blur_with_nothing_to_confirm_keeps_the_last_one() {
+    let now = Instant::now();
+    let mut guard = EchoGuard::default();
+    guard.confirmed_on_blur("hola", now);
+    guard.confirmed_on_blur("", now + Duration::from_millis(10));
+    assert!(!guard.writes("hola", false, now + Duration::from_millis(300)));
+}

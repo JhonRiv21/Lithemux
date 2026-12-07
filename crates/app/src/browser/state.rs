@@ -54,6 +54,9 @@ pub struct Browsers<P> {
     on_show: Vec<String>,
     /// When each page that could not be made was last tried.
     refused_at: HashMap<String, Instant>,
+    /// A page does not take the keyboard yet: the system is letting go of
+    /// a dictation (audit of the merge, 1).
+    held: u32,
 }
 
 impl<P> Default for Browsers<P> {
@@ -65,6 +68,7 @@ impl<P> Default for Browsers<P> {
             keyboard: None,
             on_show: Vec::new(),
             refused_at: HashMap::new(),
+            held: 0,
         }
     }
 }
@@ -205,7 +209,25 @@ impl<P: Surface> Browsers<P> {
             if let Some(page) = self.page(&tab) {
                 page.give_back_focus();
             }
-        } else if let Some(page) = self.shown_page(&tab) {
+        } else if let Some(page) = self.shown_page(&tab).filter(|_| self.held == 0) {
+            page.focus();
+        }
+    }
+
+    /// Until `release_the_keyboard`, the page chosen for the keyboard waits.
+    pub fn hold_the_keyboard(&mut self) {
+        self.held += 1;
+    }
+
+    /// Each hold is released once; the page takes the keyboard after the
+    /// last one.
+    pub fn release_the_keyboard(&mut self) {
+        self.held = self.held.saturating_sub(1);
+        if self.held > 0 {
+            return;
+        }
+        let tab = self.keyboard.clone();
+        if let Some(page) = tab.and_then(|tab| self.shown_page(&tab)) {
             page.focus();
         }
     }
@@ -232,6 +254,7 @@ impl<P: Surface> Browsers<P> {
             .filter(|tab| self.pages.contains_key(*tab))
             .map(str::to_string);
         match tab.and_then(|tab| self.shown_page(tab)) {
+            Some(_) if self.held > 0 => {}
             Some(page) => page.focus(),
             None if self.covered => {}
             None => {

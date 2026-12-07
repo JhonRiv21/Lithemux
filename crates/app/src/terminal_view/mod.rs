@@ -33,7 +33,7 @@ mod wheel;
 #[cfg(test)]
 mod test;
 
-pub use dictation::DictationChanged;
+pub use dictation::{DictationChanged, let_go_of_the_dictation};
 pub use error::TerminalError;
 pub use font_probe::probe_text_rendering;
 pub use grid::{CellStyle, CursorSnapshot, GridSnapshot, RunSnapshot};

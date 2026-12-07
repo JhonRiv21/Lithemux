@@ -594,6 +594,9 @@ open --env LITHEMUX_MODE_LOG=1 --stderr ~/Desktop/modos.log -a "lithemux Dictado
   - lo dicho queda en la terminal;
   - el micrófono deja de verse presionado;
   - **nada** aparece en la página. Si algo cae en la página, anótalo (límite de D-71).
+- **Teclado hacia una página mientras dictas.** Empieza a dictar en una terminal y, a media frase, ve a una página con el teclado: cmd+N hacia la pestaña de la página, cmd+shift+→ o cmd+alt+→ hacia un panel con una página al frente.
+  - Lo dicho queda en la terminal y el micrófono deja de verse presionado.
+  - **Nada** aparece en la página, y después sí puedes escribir en ella.
 - **cmd+w con páginas.** En un panel que solo tiene páginas, cmd+w cierra la página al frente, no el panel entero.
 - **Cerrar un panel con páginas.** Con el botón de cerrar panel, sus páginas se cierran y no queda ningún proceso de WebKit de más (como en el paso del 3H).
 - **La barra.** Se ve + micrófono ◫ ⊟ ◎, un divisor y cerrar panel. Con una página al frente, los tooltips de los botones se ven completos, también junto al borde derecho.

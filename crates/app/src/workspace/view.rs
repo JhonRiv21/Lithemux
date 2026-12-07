@@ -219,8 +219,7 @@ impl Workspace {
                 // gpui keeps its own focus off the terminals: their keys
                 // would be taken before the page sees them.
                 window.focus(&self.focus_handle, cx);
-                self.let_the_terminals_go(cx);
-                self.browsers.focus(Some(&tab));
+                self.give_a_page_the_keyboard(&tab, cx);
                 return;
             }
             self.browsers.focus(None);
