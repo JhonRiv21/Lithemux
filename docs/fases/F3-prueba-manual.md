@@ -764,3 +764,69 @@ lsof -nP -i -a -p "$app,$mine"
 - La latencia de tecleo y la CPU en reposo, como en la Fase 2.
 
 - [ ] PASA  - [ ] FALLA
+
+## Bloque 3I
+
+Mover sesiones entre categorías y la carpeta de cada conversación (§3I; D-81 y D-82). Rama `feat/mover-sesiones`, en el worktree `~/Personal/lithemux-mover`. Los pasos son de Jhon y de la planificadora: la ejecutora no envió teclas ni clics, y no abrió la app.
+
+**Antes de empezar:**
+- arma el `.app` de revisión desde el worktree;
+- ten al menos dos categorías con raíces distintas;
+- deja una sesión de Claude sin carpeta propia y con conversación (por ejemplo, una importada antes de este bloque, que tenga `cwd` vacío).
+
+### 1. Arrastrar
+
+- Arrastra una tarjeta. Al pasar sobre el encabezado de otra categoría, sobre una de sus tarjetas o sobre su «Sin sesiones», ese destino se resalta. Sobre el encabezado de su propia categoría no se resalta.
+- Suéltala sobre otra categoría:
+  - la tarjeta pasa al final de esa lista;
+  - la barra dice «“nombre” ahora está en CATEGORÍA».
+- Suéltala sobre una tarjeta de su misma categoría: solo cambia de lugar, como antes.
+- **Desde «Fijadas»:** arrastra una fijada a otra categoría. Se mueve y sigue fijada, en su mismo lugar.
+
+### 2. El menú
+
+- Clic derecho en una tarjeta → «Mover a categoría ›». Aparece la lista de las otras categorías, en el orden de la barra.
+- Elige una con el ratón y otra con ↑/↓ y Enter: las dos mueven la sesión.
+- Esc cierra la lista sin mover nada.
+
+### 3. Lo que se conserva
+
+- Mueve una sesión abierta en un panel mientras Claude trabaja:
+  - sigue en el mismo panel y su proceso no se reinicia (`ps` muestra el mismo pid);
+  - la barra agrega «El nombre y el contexto nuevos se aplican la próxima vez que se reanude».
+- Hiberna y reanuda esa sesión:
+  - la conversación sigue ahí;
+  - `claude` arranca en la misma carpeta que antes del cambio, aunque la categoría nueva tenga otra raíz;
+  - su nombre en `ListAgents` es `<categoría nueva>-<slug>`.
+- Una sesión «abierta en otro lado» también se mueve, y su tarjeta sigue diciéndolo.
+- El título, el modelo, «mantener viva», los no leídos y el aviso de la tarjeta no cambian.
+
+### 4. Reglas
+
+- Mueve una sesión a una categoría que ya tiene una con su mismo nombre: llega como `nombre-2`, y la barra lo dice.
+- Mueve una coordinadora: llega como miembro, y la barra dice que la categoría de origen ya no tiene coordinadora.
+- El tablero (`board.md`) de las dos categorías queda igual.
+
+### 5. La CLI
+
+```sh
+lithemux mv jhonrivero/selektal-ejecutor selektal   # dice el nombre final y la carpeta
+lithemux mv selektal/selektal-ejecutor selektal     # «already in selektal: nothing changed»
+lithemux mv selektal/x nope                         # category "nope" not found
+lithemux cat add memoria --name Memoria --root ~/.claude/projects   # rechazada
+lithemux doctor            # avisa de cada conversación fuera de su carpeta
+lithemux doctor --fix      # la pone en la carpeta encontrada; si no hay, no toca nada
+lithemux set cat/sesion --cwd <carpeta>   # rechazada si la conversación no está guardada para esa carpeta
+```
+
+### 6. La raíz y el importador
+
+- En el diálogo «Nueva categoría», elige una carpeta dentro de `~/.claude`: la barra dice que es la carpeta propia de Claude Code y no crea nada.
+- Con una copia del archivo de cmux, importa y mira `sqlite3 <home>/lithemux.db "select slug, cwd from sessions"`:
+  - ninguna sesión importada queda con `cwd` vacío;
+  - una cuya conversación no está en ninguna carpeta candidata sale nombrada al importar y trae el aviso en su tarjeta.
+- En la ventana de importación, una sesión cuya carpeta está dentro de `~/.claude` no ofrece «nueva categoría para su carpeta», y una categoría con raíz ahí (como «memory») no aparece en el selector. `lithemux import cmux --into memory` se rechaza.
+- El aviso de la tarjeta de una sesión sin conversación encontrada sale en el idioma de la app. Desaparece tras `lithemux set … --cwd` o `lithemux doctor --fix`.
+- Mueve una sesión a una categoría donde su nombre de mensajería chocaría con el de otra sesión (por ejemplo, `a-b/c` existe y mueves `x/b-c` a `a`): el aviso dice que el nombre respondería a `a-b-c`, no que la categoría ya tenía ese nombre.
+
+- [ ] PASA  - [ ] FALLA

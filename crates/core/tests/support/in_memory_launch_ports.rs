@@ -31,6 +31,10 @@ impl HookBinary for HookBinaryAt {
 #[derive(Default)]
 pub struct InMemoryTranscripts {
     pub existing: RefCell<Vec<String>>,
+    /// The conversations kept for a folder: (id, folder).
+    pub kept_for: RefCell<Vec<(String, String)>>,
+    /// Claude Code's own folder.
+    pub claude_folder: Option<String>,
 }
 
 impl TranscriptLocator for InMemoryTranscripts {
@@ -39,6 +43,24 @@ impl TranscriptLocator for InMemoryTranscripts {
             .borrow()
             .iter()
             .any(|id| id == claude_session_id)
+            || self
+                .kept_for
+                .borrow()
+                .iter()
+                .any(|(id, _)| id == claude_session_id)
+    }
+
+    fn exists_for(&self, claude_session_id: &str, folder: &str) -> bool {
+        self.kept_for
+            .borrow()
+            .iter()
+            .any(|(id, kept)| id == claude_session_id && kept == folder)
+    }
+
+    fn is_claude_folder(&self, folder: &str) -> bool {
+        self.claude_folder
+            .as_deref()
+            .is_some_and(|claude| std::path::Path::new(folder).starts_with(claude))
     }
 }
 

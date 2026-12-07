@@ -19,6 +19,7 @@ fn session(
         has_conversation: selected,
         selected,
         destination,
+        folder_is_claude: false,
     }
 }
 
@@ -119,4 +120,34 @@ fn a_session_can_go_to_an_existing_category_or_a_new_one() {
     );
     // The folder of session 3 already has its new category: no second one.
     assert_eq!(form.choices_for(3).len(), 2);
+}
+
+// Audit of 3I, 1 (D-82): Claude Code's own folder is offered as no
+// destination: neither a category already rooted there, nor a new one for
+// a session that worked there.
+#[test]
+fn no_destination_inside_claude_codes_folder_is_offered() {
+    let memory = "/Users/someone/.claude/projects/-Users-someone/memory";
+    let rooted_there = Category {
+        id: "id-memory".to_string(),
+        slug: "memory".to_string(),
+        name: "memory".to_string(),
+        root_dir: memory.to_string(),
+        ..category()
+    };
+    let proposal = Proposal {
+        sessions: vec![ProposedSession {
+            folder_is_claude: true,
+            ..session(1, memory, true, Destination::Unassigned)
+        }],
+        claude_rooted: vec!["id-memory".to_string()],
+        ..Proposal::default()
+    };
+    let form = ImportForm::new(&proposal, &[category(), rooted_there]);
+    let offered: Vec<_> = form
+        .choices_for(1)
+        .into_iter()
+        .map(|choice| choice.destination)
+        .collect();
+    assert_eq!(offered, [demo()]);
 }

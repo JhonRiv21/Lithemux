@@ -13,6 +13,7 @@ fn proposed(number: usize, selected: bool, destination: Destination) -> Proposed
         has_conversation: selected,
         selected,
         destination,
+        folder_is_claude: false,
     }
 }
 

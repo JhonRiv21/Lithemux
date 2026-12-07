@@ -115,7 +115,16 @@ impl ImportWindow {
 
     fn imported(&mut self, imported: Result<Imported, Failed>, cx: &mut Context<Self>) {
         self.said = Some(match imported {
-            Ok(imported) => self.texts.count("import.imported", imported.sessions, &[]),
+            Ok(imported) => {
+                let said = self.texts.count("import.imported", imported.sessions, &[]);
+                if imported.not_found.is_empty() {
+                    said
+                } else {
+                    let lost = imported.not_found.join(", ");
+                    let warning = self.texts.with("import.not_found", &[("sessions", &lost)]);
+                    format!("{said} {warning}")
+                }
+            }
             Err(error) => self.failed(&error),
         });
         self.live.update(cx, |live, cx| {

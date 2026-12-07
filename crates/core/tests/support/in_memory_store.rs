@@ -1,4 +1,4 @@
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
@@ -10,9 +10,10 @@ use lithemux_core::modules::settings::{SettingsError, SettingsRepository};
 // against both.
 #[derive(Default)]
 pub struct InMemoryStore {
-    categories: RefCell<Vec<Category>>,
-    sessions: RefCell<Vec<Session>>,
+    pub(super) categories: RefCell<Vec<Category>>,
+    pub(super) sessions: RefCell<Vec<Session>>,
     settings: RefCell<BTreeMap<String, String>>,
+    pub(super) fail_commit: Cell<bool>,
 }
 
 impl InMemoryStore {
@@ -221,6 +222,20 @@ impl SessionRepository for InMemoryStore {
 
     fn update_sort(&self, id: &str, sort: i64) -> Result<(), SessionError> {
         self.update(id, |s| s.sort = sort)
+    }
+
+    fn update_cwd(&self, id: &str, cwd: Option<&str>) -> Result<(), SessionError> {
+        self.update(id, |s| s.cwd = cwd.map(str::to_string))
+    }
+
+    fn relocate(&self, session: &Session) -> Result<(), SessionError> {
+        self.update(&session.id, |stored| {
+            stored.category_id = session.category_id.clone();
+            stored.slug = session.slug.clone();
+            stored.kind = session.kind;
+            stored.sort = session.sort;
+            stored.cwd = session.cwd.clone();
+        })
     }
 
     fn update_pin_sort(&self, id: &str, pin_sort: Option<i64>) -> Result<(), SessionError> {

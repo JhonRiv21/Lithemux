@@ -16,6 +16,9 @@ pub struct Imported {
     /// Boards of new categories that could not be made, with why. The
     /// import stands without them.
     pub boards_failed: Vec<String>,
+    /// `<category>/<session>` of the sessions whose conversation Claude Code
+    /// keeps for none of their candidate folders: they carry a notice (D-82).
+    pub not_found: Vec<String>,
 }
 
 /// Makes the chosen sessions, hibernated and with their conversation, so
@@ -28,11 +31,12 @@ pub struct Imported {
 pub fn apply_import(
     ports: &ImportPorts<'_>,
     chosen: &[Chosen],
+    home: Option<&str>,
     now: i64,
 ) -> Result<Imported, ImportError> {
     let mut stored = None;
     ports.store.atomically(&mut || {
-        let batch = build(ports, chosen, now)?;
+        let batch = build(ports, chosen, home, now)?;
         for category in &batch.made {
             ports.categories.insert(category)?;
         }
@@ -59,11 +63,17 @@ pub fn apply_import(
         sessions: batch.sessions.len(),
         already_there: chosen.len() - batch.sessions.len(),
         boards_failed,
+        not_found: batch.not_found,
     })
 }
 
 /// The categories and sessions to add, against what is stored now.
-fn build(ports: &ImportPorts<'_>, chosen: &[Chosen], now: i64) -> Result<Batch, ImportError> {
+fn build(
+    ports: &ImportPorts<'_>,
+    chosen: &[Chosen],
+    home: Option<&str>,
+    now: i64,
+) -> Result<Batch, ImportError> {
     let existing = list_categories(ports.categories)?;
     let sessions = ports.sessions.list_all()?;
     let mut known: HashSet<String> = sessions
@@ -83,6 +93,8 @@ fn build(ports: &ImportPorts<'_>, chosen: &[Chosen], now: i64) -> Result<Batch, 
             .filter_map(|session| session.pin_sort)
             .max()
             .map_or(0, |last| last + 1),
+        home: home.map(str::to_string),
+        not_found: Vec::new(),
     };
     for one in chosen {
         if known.insert(one.claude_session_id.clone()) {

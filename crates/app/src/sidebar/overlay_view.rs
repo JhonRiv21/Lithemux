@@ -178,7 +178,11 @@ impl Sidebar {
             .on_click(cx.listener(move |this, _, window, cx| {
                 this.run(command.clone(), window, cx);
             }))
-            .child(self.texts.get(item.label))
+            .child(
+                item.name
+                    .clone()
+                    .unwrap_or_else(|| self.texts.get(item.label)),
+            )
             .into_any_element()
     }
 

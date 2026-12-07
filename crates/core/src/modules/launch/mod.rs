@@ -17,6 +17,10 @@ pub use application::prepare_launch::prepare_launch;
 pub use application::prepared_launch::PreparedLaunch;
 pub use application::resolve_claude::resolve_claude;
 pub use application::resolved_claude::ResolvedClaude;
+pub use application::session_folders::{
+    Candidates, FolderPorts, MisplacedSession, check_session_folder, misplaced_sessions,
+    put_back_sessions, set_session_folder,
+};
 pub use domain::claude_candidates::{TEMPORARY_ROOTS, candidate_paths, is_injected_wrapper};
 pub use domain::claude_path_policy::{ClaudePathProblem, PathKind, claude_path_problem};
 pub use domain::claude_plan::{ClaudeLaunch, claude_plan};

@@ -1,0 +1,6 @@
+        let found = conversation_folder(&candidates, |folder| {
+            ports.transcripts.exists_for(&one.claude_session_id, folder)
+        });
+        self.sessions.push(Session {
+            cwd: Some(cwd),
+            claude_session_id: Some(one.claude_session_id.clone()),

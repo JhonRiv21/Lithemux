@@ -30,6 +30,11 @@ pub enum LaunchError {
     #[error("session \"{0}\" has no Claude session id")]
     MissingClaudeSessionId(String),
 
+    #[error(
+        "the conversation of session \"{session}\" is not kept for {folder}: it could not be resumed there"
+    )]
+    ConversationElsewhere { session: String, folder: String },
+
     #[error("the working directory {0} does not exist")]
     MissingCwd(PathBuf),
 

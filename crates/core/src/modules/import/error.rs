@@ -41,6 +41,11 @@ pub enum ImportError {
     )]
     WithoutCategory(Vec<usize>),
 
+    #[error(
+        "{0} is inside Claude Code's own folder, which is not a working folder: choose another category"
+    )]
+    ClaudeFolder(String),
+
     #[error(transparent)]
     Category(#[from] CategoryError),
 

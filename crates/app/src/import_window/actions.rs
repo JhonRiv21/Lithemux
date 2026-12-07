@@ -49,8 +49,8 @@ pub fn propose(home: &Home) -> Result<Proposal, Failed> {
 /// A board that could not be made does not undo the import: it goes to
 /// the app's log.
 pub fn import(home: &Home, chosen: &[Chosen]) -> Result<Imported, Failed> {
-    let imported = with_ports(home, |ports, _| {
-        apply_import(ports, chosen, now_unix()).map_err(|error| error.to_string())
+    let imported = with_ports(home, |ports, user_home| {
+        apply_import(ports, chosen, user_home, now_unix()).map_err(|error| error.to_string())
     })?;
     if !imported.boards_failed.is_empty() {
         let log = AppLog::shared(home.app_log_path());

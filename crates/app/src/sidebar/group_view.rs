@@ -4,8 +4,9 @@ use gpui::{AnyElement, Context, Div, MouseButton, MouseDownEvent, Stateful, div,
 use lithemux_core::modules::session::{Profile, is_searching};
 
 use super::card_view::id_of;
-use super::drag::CategoryDrag;
+use super::drag::{CardDrag, CategoryDrag};
 use super::menu::{MenuCommand, category_menu, fold_command};
+use super::moving::DropOn;
 use super::tree::{Group, Tree};
 use super::view::Sidebar;
 use crate::theme;
@@ -23,6 +24,27 @@ fn category_frame(category_id: &str) -> Stateful<Div> {
         .text_color(rgb(theme::colors().text_muted))
         .hover(|style| style.text_color(rgb(theme::colors().text)))
         .drag_over::<CategoryDrag>(|style, _, _, _| style.bg(rgb(theme::colors().surface_active)))
+        .drag_over::<CardDrag>(card_lands_on(category_id))
+}
+
+/// A card that would move here lights its target up (PLAN §3I.2).
+fn card_lands_on(
+    category_id: &str,
+) -> impl Fn(
+    gpui::StyleRefinement,
+    &CardDrag,
+    &mut gpui::Window,
+    &mut gpui::App,
+) -> gpui::StyleRefinement
++ 'static {
+    let on = DropOn::Category(category_id.to_string());
+    move |style, drag, _, _| {
+        if Sidebar::takes(drag, &on) {
+            style.bg(rgb(theme::colors().surface_active))
+        } else {
+            style
+        }
+    }
 }
 
 impl Sidebar {
@@ -118,9 +140,23 @@ impl Sidebar {
             items.push((Some(card.session_id.as_str()), painted));
         }
         if group.header.is_none() && group.cards.is_empty() {
-            items.push((None, self.hint(self.texts.get("sidebar.empty_category"))));
+            items.push((None, self.empty_category(&group.category_id, cx)));
         }
         items
+    }
+
+    /// «No sessions», where a card can be dropped to move it here.
+    fn empty_category(&self, category_id: &str, cx: &mut Context<Self>) -> AnyElement {
+        let on = DropOn::Category(category_id.to_string());
+        div()
+            .id(id_of("empty-category", category_id))
+            .rounded_sm()
+            .drag_over::<CardDrag>(card_lands_on(category_id))
+            .on_drop(cx.listener(move |this, drag: &CardDrag, _, cx| {
+                this.drop_card(drag, &on, None, cx);
+            }))
+            .child(self.hint(self.texts.get("sidebar.empty_category")))
+            .into_any_element()
     }
 
     fn render_category(&self, group: &Group, cx: &mut Context<Self>) -> AnyElement {
@@ -133,6 +169,7 @@ impl Sidebar {
         let menu = category_menu(group, searching);
         let fold = fold_command(group, searching);
         let dropped_on = group.category_id.clone();
+        let lands = DropOn::Category(group.category_id.clone());
         let collapsed = group.collapsed;
         let drag = CategoryDrag {
             category_id: group.category_id.clone(),
@@ -156,6 +193,9 @@ impl Sidebar {
                 this.change(cx, |actions| {
                     actions.drop_category_on(&dragged, &dropped_on)
                 });
+            }))
+            .on_drop(cx.listener(move |this, drag: &CardDrag, _, cx| {
+                this.drop_card(drag, &lands, None, cx);
             }))
             .child(if collapsed { "▸" } else { "▾" })
             .child(div().flex_1().truncate().child(group.name.to_uppercase()))

@@ -168,4 +168,9 @@ pub fn imported(imported: &Imported) {
             imported.already_there
         );
     }
+    for lost in &imported.not_found {
+        println!(
+            "{lost}: its conversation was not found in its folder, nor in the category's or the home folder; `lithemux doctor` checks it again."
+        );
+    }
 }

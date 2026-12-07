@@ -1,7 +1,7 @@
 use anyhow::{Context, bail};
 use lithemux_core::modules::category::{
     BoardStore, FsDirectories, NewCategory, Slug, create_category, get_category, list_categories,
-    locate_directory, remove_category, set_notify,
+    locate_root, remove_category, set_notify,
 };
 use lithemux_core::modules::launch::ensure_closed;
 use lithemux_core::modules::session::list_sessions;
@@ -21,7 +21,7 @@ pub fn add(args: CatAddArgs) -> anyhow::Result<()> {
         NewCategory {
             slug: Slug::parse(&args.slug)?,
             name: args.name,
-            root_dir: locate_directory(&FsDirectories, &args.root)?,
+            root_dir: locate_root(&FsDirectories, &wiring.claude_folders(), &args.root)?,
             color: args.color,
         },
         now_unix(),

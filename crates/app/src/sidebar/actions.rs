@@ -6,14 +6,15 @@ use std::path::Path;
 use lithemux_core::modules::category::{
     Category, CategoryError, FsBoardStore, FsDirectories, NewCategory, Slug,
     SqliteCategoryRepository, create_category, find_category_by_id, free_slug, list_categories,
-    locate_directory, remove_category, rename_category, reorder_categories, set_collapsed,
-    set_notify, slug_from_name,
+    locate_root, remove_category, rename_category, reorder_categories, set_collapsed, set_notify,
+    slug_from_name,
 };
+use lithemux_core::modules::launch::ClaudeProjectsTranscriptLocator;
 use lithemux_core::modules::session::{
-    Kind, NewSession, Profile, Session, SessionRef, SessionRepository, SqliteSessionRepository,
-    create_session, find_session_by_id, list_all_sessions, list_sessions, pin_session,
-    remove_session, reorder_pins, reorder_sessions, set_keep_alive, set_kind, set_title,
-    unpin_session,
+    Kind, MovePorts, Moved, NewSession, Profile, Session, SessionRef, SessionRepository,
+    SqliteSessionRepository, SqliteSessionTransaction, create_session, find_session_by_id,
+    list_all_sessions, list_sessions, move_session, pin_session, remove_session, reorder_pins,
+    reorder_sessions, set_keep_alive, set_kind, set_title, unpin_session,
 };
 use lithemux_core::platform::clock::system_clock::now_unix;
 use lithemux_core::platform::paths::home::Home;
@@ -65,7 +66,11 @@ impl SidebarActions<'_> {
         let new = NewCategory {
             slug: Slug::parse(&free_slug(&slug, taken)).map_err(CategoryError::from)?,
             name: name.trim().to_string(),
-            root_dir: locate_directory(&FsDirectories, folder)?,
+            root_dir: locate_root(
+                &FsDirectories,
+                &ClaudeProjectsTranscriptLocator::from_env(),
+                folder,
+            )?,
             color: None,
         };
         Ok(create_category(
@@ -230,6 +235,17 @@ impl SidebarActions<'_> {
     pub fn drop_category_on(&self, id: &str, target_id: &str) -> Result<(), SidebarError> {
         let order = dropped_on(&self.category_ids()?, id, target_id);
         Ok(reorder_categories(&self.categories(), &order)?)
+    }
+
+    /// PLAN §3I: to the end of another category, keeping its conversation
+    /// and its folder. `None` when it was already there.
+    pub fn move_session(&self, id: &str, category_id: &str) -> Result<Option<Moved>, SidebarError> {
+        let ports = MovePorts {
+            categories: &self.categories(),
+            sessions: &self.sessions(),
+            transaction: &SqliteSessionTransaction::new(self.db),
+        };
+        Ok(move_session(&ports, id, category_id)?)
     }
 
     /// The Claude conversation is not touched.

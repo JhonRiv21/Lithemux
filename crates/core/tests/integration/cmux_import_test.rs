@@ -125,7 +125,7 @@ fn applying_makes_hibernated_sessions_and_importing_again_adds_nothing() {
     world.run(|ports| {
         let proposal = propose_import(ports, Some(HOME)).unwrap();
         let chosen = choose(&proposal, &Choices::default()).unwrap();
-        let imported = apply_import(ports, &chosen, 50).unwrap();
+        let imported = apply_import(ports, &chosen, Some(HOME), 50).unwrap();
         assert_eq!((imported.categories, imported.sessions), (1, 2));
 
         let sessions = SqliteSessionRepository::new(&world.db).list_all().unwrap();
@@ -141,7 +141,10 @@ fn applying_makes_hibernated_sessions_and_importing_again_adds_nothing() {
         assert!(planner.is_pinned());
         let build = sessions.iter().find(|s| s.slug == "fix-the-build").unwrap();
         assert_eq!(build.state, State::Hibernated);
-        assert_eq!(build.cwd, None);
+        // D-82: always a folder of its own, never the category's root by
+        // default; its conversation is in no candidate here, so it says so.
+        assert_eq!(build.cwd.as_deref(), Some("/Users/someone/work/beta"));
+        assert!(build.notice.is_some());
 
         let again = propose_import(ports, Some(HOME)).unwrap();
         let left: Vec<_> = again.sessions.iter().map(|s| s.number).collect();
@@ -174,7 +177,7 @@ fn an_import_that_fails_halfway_stores_nothing() {
         let proposal = propose_import(ports, Some(HOME)).unwrap();
         let chosen = choose(&proposal, &Choices::default()).unwrap();
 
-        assert!(apply_import(ports, &chosen, 50).is_err());
+        assert!(apply_import(ports, &chosen, Some(HOME), 50).is_err());
     });
 
     let categories = SqliteCategoryRepository::new(&world.db);
@@ -221,7 +224,7 @@ fn two_imports_at_the_same_time_add_each_conversation_once() {
                         store: &SqliteImportStore::new(&db),
                     };
                     start.wait();
-                    apply_import(&ports, &chosen, 50)
+                    apply_import(&ports, &chosen, Some(HOME), 50)
                         .map(|imported| imported.sessions)
                         .map_err(|error| error.to_string())
                 })
@@ -259,7 +262,7 @@ fn importing_leaves_the_file_of_cmux_exactly_as_it_was() {
     world.run(|ports| {
         let proposal = propose_import(ports, Some(HOME)).unwrap();
         let chosen = choose(&proposal, &Choices::default()).unwrap();
-        apply_import(ports, &chosen, 50).unwrap();
+        apply_import(ports, &chosen, Some(HOME), 50).unwrap();
     });
 
     let after = (
@@ -356,7 +359,7 @@ fn a_proposal_made_before_its_category_existed_uses_that_category() {
         )
         .unwrap();
 
-        let imported = apply_import(ports, &chosen, 50).unwrap();
+        let imported = apply_import(ports, &chosen, Some(HOME), 50).unwrap();
 
         assert_eq!(imported.categories, 0);
         let sessions = SqliteSessionRepository::new(&world.db).list_all().unwrap();
@@ -393,12 +396,15 @@ fn a_version_that_is_not_a_number_is_a_format_problem_and_not_retried() {
     let dir = tempfile::tempdir().unwrap();
     let path = written(dir.path(), r#"{ "version": "1", "windows": [] }"#);
 
+    // A retry would wait 5 s first: far from what any load adds to one
+    // read (audit of 3I, 7).
+    let file = CmuxSessionFile::at(&path).retrying_after(Duration::from_secs(5));
     let started = std::time::Instant::now();
-    let error = CmuxSessionFile::at(&path).panels().unwrap_err();
+    let error = file.panels().unwrap_err();
 
     assert!(matches!(error, ImportError::Format { .. }), "{error}");
     assert!(!error.to_string().contains("try again"), "{error}");
-    assert!(started.elapsed() < Duration::from_millis(200));
+    assert!(started.elapsed() < Duration::from_secs(2));
 }
 
 // ronda 3B punto 8: `null` where a list goes is an empty list

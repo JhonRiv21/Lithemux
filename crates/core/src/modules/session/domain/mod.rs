@@ -1,5 +1,6 @@
 pub mod activity_age;
 pub mod card_text;
+pub mod conversation_folder_policy;
 pub mod coordinator_policy;
 pub mod hibernation_policy;
 pub mod kind;

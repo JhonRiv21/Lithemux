@@ -1,0 +1,4 @@
+        let in_root = Path::new(&one.folder) == Path::new(&category.root_dir);
+        self.sessions.push(Session {
+            cwd: (!in_root && !one.folder.is_empty()).then(|| one.folder.clone()),
+            claude_session_id: Some(one.claude_session_id.clone()),

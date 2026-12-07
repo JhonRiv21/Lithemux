@@ -26,6 +26,11 @@ pub enum CategoryError {
     #[error("{0} is not an existing directory")]
     NotADirectory(PathBuf),
 
+    #[error(
+        "{0} is inside Claude Code's own folder, which is not a working folder: choose the folder you work in"
+    )]
+    ClaudeFolder(String),
+
     #[error(transparent)]
     Store(#[from] StoreError),
 

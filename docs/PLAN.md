@@ -710,6 +710,70 @@ Criterio 4 de la Fase 2 (reiniciar el Mac): **cerrado el 2-dic-2026 por simulaci
 
     **Unido con el navegador del 3H** (7-dic-2026): el botón y cmd+w respetan las pestañas de página (`page-<n>`), así que un panel con solo páginas no está vacío, y cerrar un panel cierra sus páginas. Con una página al frente no se dicta (D-71, D-79).
 
+- **3I Mover una sesión a otra categoría** (pedido de Jhon, 7-dic-2026; rama `feat/mover-sesiones` desde `main` 288b96b, tag v0.1.0; D-81). Jhon importó desde cmux y todo quedó en JHONRIVERO. Después creó SELEKTAL y quiere pasar ahí sesiones como «Selektal ejecutor». Hoy `category_id` queda fijo desde la creación.
+  1. **Qué se mueve.** Una sesión pasa de la categoría A a la B en cualquier estado: corriendo, idle, hibernada, terminada o «abierta en otro lado». También se puede mover desde «Fijadas».
+  2. **Tres caminos y un solo caso de uso** (`session::application::move_session`):
+     - **barra lateral:** se arrastra la tarjeta sobre el encabezado de una categoría, sobre una tarjeta de su lista o sobre «Sin sesiones». Mientras se arrastra, solo se resalta un destino válido. Soltar en la misma categoría no hace nada;
+     - **menú de la tarjeta** (clic derecho): «Mover a categoría ›» abre la lista de las otras categorías;
+     - **CLI:** `lithemux mv <cat>/<sesión> <cat-destino>`, con la salida y los errores como el resto de la CLI.
+     - La entrada en la paleta cmd+p era opcional y queda fuera.
+  3. **Se conserva todo:**
+     - id, `claude_session_id`, título, rol, modelo, `keep_alive`, la fijación y su orden, preview, no leídos y avisos;
+     - **la carpeta de una sesión con conversación nunca cambia,** porque la conversación de Claude depende de ella. Antes de mover una sesión con conversación y `cwd` vacío, se le fija `cwd` = la raíz de A, dentro de la misma transacción. Una terminal sin conversación y con `cwd` vacío sigue la raíz de B (D-81);
+     - si la sesión está abierta en un panel, sigue en ese panel y su proceso no se reinicia;
+     - los locks van por id y no cambian.
+  4. **Reglas:**
+     - **slug repetido en B:** se le agrega `-2`, `-3`… y la barra avisa con el nombre final y la causa: el slug ocupado en B o el nombre de mensajería de otra sesión;
+     - **nombre de mensajería** (`<categoría>-<slug>`): no puede chocar con otro existente. Se reusa la política de siempre (`name_owner`), y un choque también lleva sufijo;
+     - **una coordinadora llega a B como miembro.** A queda sin coordinadora, y la barra lo avisa;
+     - **orden:** la sesión va al final de la lista de B. En A no hay que compactar: el orden se lee por `sort` y los huecos no cambian nada.
+  5. **Una sesión viva** conserva el nombre `-n` y el contexto con que arrancó hasta que se reanude, y entonces toma los de B. Al moverla, la barra avisa «Se aplica la próxima vez que se reanude». A una terminal no se le dice, porque no tiene nombre ni contexto propios.
+     - El hook y el aviso a la coordinadora (§3.1) identifican la sesión por `LITHEMUX_SESSION_ID`, no por la categoría guardada al lanzar.
+     - El contexto que el hook entrega en `SessionStart` se arma desde la BD. Si la sesión hace `/clear` o `/compact` mientras sigue viva tras el cambio, ese contexto ya describe B, pero el `-n` sigue siendo el viejo hasta reanudarla (D-81).
+  6. **Atomicidad:** todo va en una transacción de SQLite (`IMMEDIATE`). Si algo falla, no cambia nada.
+  7. **El tablero** (`board.md`) de las dos categorías no se toca.
+  8. **Carpeta de las sesiones importadas** (bug del importador de cmux en los datos de Jhon, añadido al 3I el 7-dic-2026; D-82).
+     - **Qué pasó:** el importador creó una categoría «memory» con raíz en la carpeta de memoria de Claude Code (`~/.claude/projects/…/memory`) y le dio tres sesiones con `cwd` vacío.
+       - Una tenía su conversación en el proyecto del HOME: con la raíz de la categoría como carpeta, `--resume` no la encontraría.
+       - Las otras dos sí empezaron en esa carpeta, y solo se reanudan desde ahí.
+     - **La causa:** el importador toma el `currentDirectory` del workspace de cmux, que es la carpeta actual de la terminal y no la carpeta donde arrancó la conversación. Además deja `cwd` vacío, así que la sesión hereda la raíz de la categoría.
+     - **Arreglos:**
+       1. **Mover congela la carpeta** (punto 3).
+       2. **El importador guarda siempre un `cwd` explícito** para cada sesión con conversación: la carpeta donde existe su transcript.
+          - Se comprueba solo con `TranscriptLocator`, la única lectura permitida (principio 4).
+          - Candidatos, en orden: el `currentDirectory` de cmux, la raíz de la categoría que recibe la sesión y el HOME del usuario.
+          - Si ninguno tiene el transcript, la sesión se importa con el aviso «No se encontró la conversación» en la tarjeta, y la salida de la importación la nombra.
+          - Ninguna categoría propuesta tiene la raíz dentro de la carpeta de Claude Code, y tampoco se elige una existente con esa raíz. Las sesiones cuya carpeta real está ahí van con las del HOME, a elección del usuario, con su `cwd` intacto.
+       3. **Una raíz de categoría dentro de la carpeta de Claude Code se rechaza** con un mensaje claro, en el diálogo y en `lithemux cat add`. Hoy la raíz no se edita después de crear la categoría, así que no hay `cat set --root` que revisar.
+       4. **`lithemux doctor` revisa cada sesión con conversación** y avisa si su transcript no está en su carpeta efectiva.
+          - Con `--fix` busca la carpeta correcta entre los mismos candidatos y la guarda en `cwd`; si no la encuentra, no toca nada.
+          - `lithemux set <cat>/<sesión> --cwd <dir>` lo arregla a mano. Si la sesión tiene conversación, primero comprueba que el transcript esté en esa carpeta.
+       5. **Lint de hallazgos:** D-82 dice si el patrón cabe como regla `H-0NN`.
+     - **Las carpetas de proyecto de Claude Code:** el principio 4 documenta `~/.claude/projects/<cwd codificado>/<uuid>.jsonl`, pero no cómo se codifica la ruta. Se usa la codificación observada: cada carácter que no es letra ni dígito pasa a `-`. Vive solo en `transcript_locator.rs`. Si no coincide, la respuesta es «no encontrado», es decir, un aviso, nunca un cambio a ciegas.
+     - **Los datos de Jhon no se tocan:** la planificadora los arregla con la CLI cuando esto esté instalado.
+  - **Pruebas desde esta especificación** (ninguna usa la base real ni el `claude` real):
+    - el caso de uso con puertos en memoria:
+      - conserva todos los campos;
+      - el sufijo de slug;
+      - coordinadora a miembro;
+      - categoría inexistente;
+      - misma categoría;
+      - nombre de mensajería en conflicto;
+      - `cwd` efectivo fijo;
+      - un fallo a mitad no deja nada;
+    - integración con SQLite real en un home temporal: la transacción, `one_coordinator_per_category` y `UNIQUE(category_id, slug)`;
+    - la CLI de punta a punta con `assert_cmd`;
+    - la política pura del destino del arrastre, el submenú y los avisos de la barra;
+    - el importador: el `cwd` explícito por candidato, sin transcript con aviso, y la carpeta de Claude Code nunca como raíz;
+    - el rechazo de la raíz, `doctor` con y sin `--fix`, y `set --cwd`, con el transcript comprobado.
+  - **Criterios de cierre:**
+    1. los tres caminos mueven la sesión, y la conversación se reanuda en B con su `cwd`;
+    2. una sesión abierta en un panel sigue ahí y su proceso no se reinicia;
+    3. sufijo, coordinadora a miembro y sesión viva se avisan en la barra;
+    4. un fallo no deja nada a medias;
+    5. ninguna sesión importada queda sin `cwd`, y la carpeta de Claude Code no se acepta como raíz;
+    6. textos en los dos idiomas.
+
 ## Fase 4 — Extensiones y Windows (se planifica en detalle al llegar)
 
 - Perfiles genéricos definidos por configuración (comando, args, si soporta resume, adaptador de hooks): Codex, modelos locales (Ollama) y comandos propios.

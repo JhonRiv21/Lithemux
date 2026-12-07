@@ -1,4 +1,5 @@
 use crate::modules::category::Category;
+use crate::modules::session::domain::conversation_folder_policy::CONVERSATION_NOT_FOUND;
 use crate::modules::session::domain::coordinator_policy::check_can_be_coordinator;
 use crate::modules::session::domain::kind::Kind;
 use crate::modules::session::domain::session::Session;
@@ -46,4 +47,19 @@ pub fn set_model(
     model: Option<&str>,
 ) -> Result<(), SessionError> {
     sessions.update_model(&session.id, model)
+}
+
+/// Its working folder. Whether a conversation is kept there is for the
+/// caller to check: `launch::check_session_folder`. A notice that its
+/// conversation was not found goes with the old folder.
+pub fn set_cwd(
+    sessions: &dyn SessionRepository,
+    session: &Session,
+    cwd: Option<&str>,
+) -> Result<(), SessionError> {
+    sessions.update_cwd(&session.id, cwd)?;
+    if session.notice.as_deref() == Some(CONVERSATION_NOT_FOUND) {
+        sessions.update_notice(&session.id, None)?;
+    }
+    Ok(())
 }

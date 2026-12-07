@@ -9,7 +9,12 @@ fn every_conversation_is_kept(_: &str) -> bool {
     true
 }
 
-fn propose_against(
+/// Claude Code's own folder, as the locator tells it.
+pub(super) fn is_claude_folder(folder: &str) -> bool {
+    std::path::Path::new(folder).starts_with(format!("{HOME}/.claude"))
+}
+
+pub(super) fn propose_against(
     panels: &[CmuxPanel],
     categories: &[Category],
     sessions: &[Session],
@@ -21,6 +26,7 @@ fn propose_against(
             sessions,
             home: Some(HOME),
             has_conversation: &every_conversation_is_kept,
+            is_claude_folder: &is_claude_folder,
         },
     )
 }
@@ -216,6 +222,7 @@ fn a_session_without_a_saved_conversation_is_marked_and_not_selected() {
             sessions: &[],
             home: Some(HOME),
             has_conversation: &has_conversation,
+            is_claude_folder: &is_claude_folder,
         },
     );
 

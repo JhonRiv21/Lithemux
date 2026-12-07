@@ -34,6 +34,8 @@ pub enum CliCommand {
     Context { target: String },
     /// Change a session
     Set(SetArgs),
+    /// Move a session to another category: <category>/<session> <category>
+    Mv { target: String, category: String },
     /// Remove a session (the Claude transcript is kept)
     Rm {
         target: String,
@@ -46,8 +48,12 @@ pub enum CliCommand {
         #[command(subcommand)]
         command: ConfigCommand,
     },
-    /// Check the installation
-    Doctor,
+    /// Check the installation and that each conversation is in its folder
+    Doctor {
+        /// Give each conversation found elsewhere the folder it is kept for
+        #[arg(long)]
+        fix: bool,
+    },
     /// Bring in the sessions of another app
     Import {
         #[command(subcommand)]
@@ -170,4 +176,7 @@ pub struct SetArgs {
     /// Go back to the user's default model
     #[arg(long)]
     pub default_model: bool,
+    /// Working folder; one with a conversation takes only the folder it is kept for
+    #[arg(long)]
+    pub cwd: Option<PathBuf>,
 }

@@ -14,6 +14,7 @@ mod installed_claude_use_cases;
 mod launch_lock_use_cases;
 mod launch_use_cases;
 mod launch_world;
+mod move_session_use_cases;
 mod prepare_launch_use_cases;
 mod remembered_claude_use_cases;
 mod resolve_claude_use_cases;

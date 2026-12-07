@@ -27,6 +27,7 @@ impl From<&CategoryError> for Message {
             }
             CategoryError::NotFound(name) => Message::with("error.not_found", "name", name),
             CategoryError::EmptyName => Message::plain("error.empty_name"),
+            CategoryError::ClaudeFolder(path) => Message::with("error.claude_folder", "path", path),
             CategoryError::NotADirectory(path) => {
                 Message::with("error.not_a_folder", "path", path.display().to_string())
             }

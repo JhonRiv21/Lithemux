@@ -40,8 +40,13 @@ pub trait SessionRepository {
     /// unknown ids included, is left alone.
     fn move_state(&self, id: &str, from: State, to: State) -> Result<(), SessionError>;
 
+    /// `None` goes back to the category's root.
+    fn update_cwd(&self, id: &str, cwd: Option<&str>) -> Result<(), SessionError>;
     fn update_title(&self, id: &str, title: Option<&str>) -> Result<(), SessionError>;
     fn update_sort(&self, id: &str, sort: i64) -> Result<(), SessionError>;
+    /// Writes where the session is: its category, slug, kind, sort and
+    /// cwd. Everything else stays as stored.
+    fn relocate(&self, session: &Session) -> Result<(), SessionError>;
     /// `None` unpins.
     fn update_pin_sort(&self, id: &str, pin_sort: Option<i64>) -> Result<(), SessionError>;
     /// Every pinned session, of any category, ordered by `pin_sort`.

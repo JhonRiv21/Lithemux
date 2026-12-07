@@ -30,6 +30,7 @@ fn run(cli: Cli) -> anyhow::Result<u8> {
         },
         CliCommand::New(args) => commands::session::new(args)?,
         CliCommand::Set(args) => commands::session::set(args)?,
+        CliCommand::Mv { target, category } => commands::session::move_to(&target, &category)?,
         CliCommand::Rm { target, yes } => commands::session::remove(&target, yes)?,
         CliCommand::Context { target } => commands::session::context(&target)?,
         CliCommand::Status { category, json } => commands::status::show(category.as_deref(), json)?,
@@ -42,7 +43,7 @@ fn run(cli: Cli) -> anyhow::Result<u8> {
             ImportCommand::Cmux(args) => commands::import::cmux(args)?,
         },
         CliCommand::Open { target } => return commands::launch::open(&target),
-        CliCommand::Doctor => return commands::doctor::run(),
+        CliCommand::Doctor { fix } => return commands::doctor::run(fix),
     }
     Ok(0)
 }

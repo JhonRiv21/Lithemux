@@ -56,6 +56,14 @@ impl TranscriptLocator for TranscriptsSeenUnderLock<'_> {
             .set(Some(self.locks.holder(self.session_id).is_some()));
         false
     }
+
+    fn exists_for(&self, _: &str, _: &str) -> bool {
+        false
+    }
+
+    fn is_claude_folder(&self, _: &str) -> bool {
+        false
+    }
 }
 
 // PLAN §2.0 bug 5: whether to resume is decided with the lock already held,

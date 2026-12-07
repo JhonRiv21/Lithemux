@@ -3,12 +3,24 @@
 
 use gpui::{Context, IntoElement, Render, SharedString, Window, div, prelude::*, rgb};
 
+use super::drop_policy::Dragged;
 use crate::theme;
 
 #[derive(Clone)]
 pub(super) struct CardDrag {
     pub session_id: String,
     pub title: SharedString,
+    pub category_id: String,
+    pub is_pinned: bool,
+}
+
+impl CardDrag {
+    pub fn dragged(&self) -> Dragged<'_> {
+        Dragged {
+            category_id: &self.category_id,
+            is_pinned: self.is_pinned,
+        }
+    }
 }
 
 #[derive(Clone)]

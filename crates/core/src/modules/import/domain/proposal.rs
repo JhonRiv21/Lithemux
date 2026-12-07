@@ -25,6 +25,8 @@ pub struct ProposedSession {
     /// Whether it is imported unless the user says otherwise.
     pub selected: bool,
     pub destination: Destination,
+    /// Its folder is inside Claude Code's own: no category is made for it.
+    pub folder_is_claude: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -44,6 +46,9 @@ pub struct Proposal {
     pub without_conversation_id: usize,
     /// Panels with no Claude in them.
     pub not_claude: usize,
+    /// Categories rooted inside Claude Code's own folder: never a
+    /// destination (D-82).
+    pub claude_rooted: Vec<String>,
 }
 
 /// A session the user decided to import, and where.

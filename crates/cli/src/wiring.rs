@@ -1,6 +1,6 @@
 use lithemux_core::modules::category::{FsBoardStore, SqliteCategoryRepository};
-use lithemux_core::modules::launch::FlockSessionLocks;
-use lithemux_core::modules::session::SqliteSessionRepository;
+use lithemux_core::modules::launch::{ClaudeProjectsTranscriptLocator, FlockSessionLocks};
+use lithemux_core::modules::session::{SqliteSessionRepository, SqliteSessionTransaction};
 use lithemux_core::modules::settings::SqliteSettingsRepository;
 use lithemux_core::platform::paths::home::Home;
 use lithemux_core::platform::store::connection::Db;
@@ -24,6 +24,16 @@ impl Wiring {
 
     pub fn sessions(&self) -> SqliteSessionRepository<'_> {
         SqliteSessionRepository::new(&self.db)
+    }
+
+    pub fn session_transaction(&self) -> SqliteSessionTransaction<'_> {
+        SqliteSessionTransaction::new(&self.db)
+    }
+
+    /// Where Claude Code keeps its conversations: only ever asked whether
+    /// one exists (PLAN principle 4).
+    pub fn claude_folders(&self) -> ClaudeProjectsTranscriptLocator {
+        ClaudeProjectsTranscriptLocator::from_env()
     }
 
     pub fn settings(&self) -> SqliteSettingsRepository<'_> {

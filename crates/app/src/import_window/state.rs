@@ -54,6 +54,7 @@ impl ImportForm {
             .collect();
         let existing = categories
             .iter()
+            .filter(|category| !proposal.claude_rooted.contains(&category.id))
             .map(|category| Choice {
                 name: category.name.clone(),
                 is_new: false,
@@ -107,10 +108,12 @@ impl ImportForm {
             .chain(&self.proposed_new)
             .cloned()
             .collect();
+        // Claude Code's own folder is no category's root (D-82).
         let folder = self
             .rows
             .iter()
             .find(|row| row.session.number == number)
+            .filter(|row| !row.session.folder_is_claude)
             .map(|row| row.session.folder.clone())
             .filter(|folder| !folder.is_empty());
         if let Some(folder) = folder {

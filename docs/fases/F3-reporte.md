@@ -1573,3 +1573,71 @@ Los cambios de orden del 3a y del reset (5) son llamadas a AppKit sin test autom
 - las dos del 3, revirtiendo `close_tab_step` a `active_session()` y restaurándolo después.
 
 La tarea que encadena la parada del sistema y la entrega del teclado son llamadas a AppKit. Se prueba su estado (`Browsers` con una página falsa), no el orden real en AppKit: eso queda para el paso 14 de la guía.
+
+## Bloque 3I · Mover sesiones y la carpeta de cada conversación
+
+Rama `feat/mover-sesiones` desde `main` 288b96b (tag v0.1.0), en el worktree `~/Personal/lithemux-mover`. Todo queda en stage, sin commit. PLAN §3I; decisiones D-81 y D-82; regla H-015.
+
+### Qué se hizo
+
+- **Mover** (`session::move_session`), en una transacción `IMMEDIATE`. Tres caminos:
+  - arrastrar la tarjeta al encabezado, a una tarjeta o a «Sin sesiones» de otra categoría, con el destino resaltado solo si es válido (`sidebar/drop_policy.rs`);
+  - el menú «Mover a categoría ›» (`move_menu`);
+  - `lithemux mv <cat>/<sesión> <cat>`.
+- **Se conservan** el id, la conversación, el título, el rol, el modelo, `keep_alive`, la fijación, la preview, los no leídos y el aviso.
+  - El `cwd` efectivo se congela con la raíz de origen cuando la sesión tiene conversación y no tenía carpeta propia.
+  - Un slug o un nombre de mensajería ocupado lleva sufijo, y la coordinadora llega como miembro.
+  - La barra avisa del nombre nuevo, de la categoría que queda sin coordinadora y de que, en una sesión activa, el cambio se aplica al reanudar (`sidebar/move_notice.rs`).
+- **La carpeta de las conversaciones** (D-82):
+  - `TranscriptLocator` ahora dice si una conversación está guardada para una carpeta (`exists_for`) y si una carpeta es de Claude Code (`is_claude_folder`);
+  - el importador guarda siempre `cwd`, con candidatos y aviso;
+  - ninguna raíz propuesta ni creada cae dentro de la carpeta de Claude Code (`locate_root`);
+  - `lithemux doctor [--fix]` y `lithemux set --cwd` comprueban el transcript.
+- **Textos** en inglés y español para el menú, los avisos, el error de la raíz y el resultado de la importación.
+
+### Pruebas
+
+Todas escritas desde la especificación. La ejecutora vio fallar cada prueba, o, cuando la escribió junto con el código, rompió el código a propósito para ver que fallara y lo restauró.
+- **Caso de uso con puertos en memoria** (`move_session_use_cases.rs`, 13). Contra el caso de uso vacío vieron fallar 10. Las otras 3 describen lo que un caso de uso que no hace nada ya cumple: misma categoría, carpeta propia que se conserva y terminal que sigue a su categoría.
+- **SQLite real** (`move_session_test.rs`, 4): el movimiento guardado, el rollback de la transacción, `one_coordinator_per_category` y `UNIQUE(category_id, slug)`. Para ver que el rollback se prueba de verdad, una transacción que confirma aunque el trabajo falle lo rompe.
+- **`TranscriptLocator`** (3 nuevas). Se rompió la codificación para cambiar solo `/`, y la comprobación de carpeta para aceptar solo la carpeta exacta: fallaron 2.
+- **Política de propuestas del importador** (2 nuevas): fallaron las 2 antes del arreglo.
+- **`import_folder_test.rs`** (2): fallaron las 2 con el aviso todavía vacío.
+  - Una prueba vieja (`applying_makes_hibernated_sessions…`) esperaba `cwd` vacío para la sesión en la raíz. Se actualizó a la regla nueva.
+- **CLI de punta a punta** (`move_and_folders_test.rs`, 7). Se quitaron a la vez la comprobación de la raíz, la del transcript en `set --cwd` y la detección de `doctor`: fallaron las 3 pruebas que las cubren.
+- **Barra lateral** (`sidebar/test/move_test.rs`, 8): contra stubs fallaron 7. La que pasó espera «nada», que es lo que devuelve el stub.
+
+### Lo que no se hizo o queda abierto
+
+- **La paleta cmd+p** era opcional y no tiene la entrada de mover.
+- **Una sesión movida que hace `/clear` o `/compact` sin reanudarse** recibe el contexto nuevo con su `-n` viejo (D-81). Corregirlo exige una migración.
+- **La codificación de la carpeta del proyecto** es observada, no documentada (D-82). Además, no se comprobó con el `claude` real si `--resume` encuentra una conversación desde otra carpeta: el PLAN y la planificadora dicen cosas distintas, y el arreglo vale en los dos casos.
+- **Las pruebas de arrastre, menú y voz** son de Jhon y de la planificadora (Bloque 3I de la guía).
+
+### Ronda de correcciones de la auditoría del 3I
+
+En cada punto la ejecutora escribió primero la prueba desde el escenario y la vio fallar.
+1. **La importación nunca usa la carpeta de Claude Code.**
+   - `check_destination` en `core` la rechaza en `apply_import`, en `--into` y en la propuesta (`claude_rooted`, `folder_is_claude`), y la ventana no la ofrece.
+   - Fallaron 3 pruebas de `import_claude_folder_test.rs` (propuesta, categoría existente y raíz nueva), 1 de la ventana y 1 de la CLI (`--into memory`, con y sin `--apply`).
+2. **El aviso del sufijo dice la causa** (`RenameCause`), con dos textos.
+   - Fallaron la prueba del caso de uso con el nombre de mensajería y la de la barra.
+3. **`set` valida todo antes de escribir y escribe en una transacción.**
+   - Falló `a_refused_folder_leaves_the_other_changes_unwritten`: el rol quedaba escrito.
+4. **El aviso de la tarjeta es una clave traducida**, y `set_cwd` lo limpia.
+   - `doctor` reporta también las hibernadas cuya conversación no está en ninguna carpeta.
+   - Fallaron 3 pruebas: la traducción, la limpieza con `set --cwd` y `doctor --fix`, y el reporte de `doctor`.
+5. **Las rutas se canonicalizan antes de codificar la carpeta del proyecto,** en el localizador, así que valen para el importador, `doctor` y `set --cwd`.
+   - Falló la prueba del symlink.
+   - La prueba de `doctor --fix` guardaba el transcript bajo `/var/…` y no bajo la ruta real `/private/var/…`. Se corrigió la preparación, porque Claude Code lo guarda bajo la ruta real.
+   - Los caracteres fuera del BMP quedan como límite en D-82.
+6. **Terminales:**
+   - sin el aviso de «al reanudar» (falló su prueba);
+   - el PLAN dice «la carpeta de una sesión con conversación nunca cambia».
+   - Las pruebas de normalización cubren barra final, `..`, mayúsculas y symlink. Con `is_claude_folder` falló una (`<config>/../work` contaba como dentro). Con `locate_root` ya pasaban, porque `FsDirectories` canonicaliza.
+7. **`a_version_that_is_not_a_number…`** ya no depende de 200 ms.
+   - La espera del reintento se puede fijar (`retrying_after`) y la prueba la pone en 5 s, con un límite de 2 s.
+   - Reintentando también los errores de formato, la prueba falla (5,01 s).
+- **Las dos pruebas de tiempo de `doctor`** que fallaron una vez con la suite entera pasaron solas tres veces. La del perfil colgado ronda los 4,6 s contra un límite de 5 s: está al borde con carga.
+- **Regla de hallazgos:** ninguna nueva. Lo del punto 1 es un camino que no llamaba a una comprobación, sin un patrón de texto propio. Lo cubren `check_destination` dentro de `apply_import` y las pruebas.
+

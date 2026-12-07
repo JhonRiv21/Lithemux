@@ -162,3 +162,41 @@ fn a_session_still_running_in_cmux_is_not_opened_a_second_time() {
     );
     assert!(!sandbox.home().join("fake-claude.log").exists());
 }
+
+// Audit of 3I, 1 (D-82): `--into` a category rooted inside Claude Code's
+// own folder is refused, with or without `--apply`, and nothing is written.
+#[test]
+fn importing_into_a_category_rooted_in_claude_codes_folder_is_refused() {
+    use lithemux_core::modules::category::{
+        Category, CategoryRepository, SqliteCategoryRepository,
+    };
+    use lithemux_core::platform::paths::home::Home;
+    use lithemux_core::platform::store::connection::Db;
+
+    let sandbox = Sandbox::new();
+    with_cmux(&sandbox, PLANNER);
+    let memory = sandbox.claude_config().join("projects/-Users-x/memory");
+    fs::create_dir_all(&memory).unwrap();
+    let db = Db::open(&Home::new(sandbox.home())).unwrap();
+    SqliteCategoryRepository::new(&db)
+        .insert(&Category {
+            id: "memory-id".to_string(),
+            slug: "memory".to_string(),
+            name: "memory".to_string(),
+            root_dir: memory.canonicalize().unwrap().display().to_string(),
+            color: None,
+            sort: 1,
+            created_at: 1,
+            collapsed: false,
+            notify: true,
+        })
+        .unwrap();
+    for args in [
+        &["import", "cmux", "--into", "memory"][..],
+        &["import", "cmux", "--apply", "--into", "memory"][..],
+    ] {
+        let said = sandbox.fail(args);
+        assert!(said.contains("Claude Code"), "{said}");
+    }
+    assert!(!sandbox.run(&["status", "--json"]).contains(PLANNER));
+}

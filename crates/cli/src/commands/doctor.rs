@@ -10,13 +10,14 @@ use lithemux_core::platform::process::shell::user_shell;
 use crate::output::doctor::{Check, Level};
 use crate::wiring::Wiring;
 
-pub fn run() -> anyhow::Result<u8> {
+pub fn run(fix: bool) -> anyhow::Result<u8> {
     let mut checks = vec![data_dir(&Home::resolve()?)];
     match Wiring::open() {
         Ok(wiring) => {
             checks.push(database(&wiring));
             checks.extend(claude(&wiring));
             checks.push(open_sessions(&wiring));
+            checks.extend(super::conversation_folders::checks(&wiring, fix));
         }
         Err(error) => checks.push(Check::new("database", Level::Fail, format!("{error:#}"))),
     }

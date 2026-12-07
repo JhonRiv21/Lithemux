@@ -11,4 +11,5 @@ pub mod prepare_launch;
 pub mod prepared_launch;
 pub mod resolve_claude;
 pub mod resolved_claude;
+pub mod session_folders;
 pub mod shell_budget;

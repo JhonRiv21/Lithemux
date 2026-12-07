@@ -222,6 +222,28 @@ impl SessionRepository for SqliteSessionRepository<'_> {
         )
     }
 
+    fn update_cwd(&self, id: &str, cwd: Option<&str>) -> Result<(), SessionError> {
+        self.execute(
+            "UPDATE sessions SET cwd = ?2 WHERE id = ?1",
+            params![id, cwd],
+        )
+    }
+
+    fn relocate(&self, session: &Session) -> Result<(), SessionError> {
+        self.execute(
+            "UPDATE sessions SET category_id = ?2, slug = ?3, kind = ?4, sort = ?5, cwd = ?6 \
+             WHERE id = ?1",
+            params![
+                session.id,
+                session.category_id,
+                session.slug,
+                session.kind.as_str(),
+                session.sort,
+                session.cwd
+            ],
+        )
+    }
+
     fn update_pin_sort(&self, id: &str, pin_sort: Option<i64>) -> Result<(), SessionError> {
         self.execute(
             "UPDATE sessions SET pin_sort = ?2 WHERE id = ?1",

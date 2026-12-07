@@ -1,8 +1,8 @@
 use anyhow::Context;
 use lithemux_core::modules::category::get_category;
 use lithemux_core::modules::import::{
-    Choices, CmuxSessionFile, Destination, ImportPorts, SqliteImportStore, apply_import, choose,
-    propose_import,
+    Choices, CmuxSessionFile, Destination, ImportPorts, SqliteImportStore, apply_import,
+    check_destination, choose, propose_import,
 };
 use lithemux_core::modules::launch::ClaudeProjectsTranscriptLocator;
 use lithemux_core::platform::clock::system_clock::now_unix;
@@ -36,6 +36,9 @@ pub fn cmux(args: ImportCmuxArgs) -> anyhow::Result<()> {
         }),
         None => None,
     };
+    if let Some(into) = &into {
+        check_destination(&ports, into)?;
+    }
     let choices = Choices {
         skip: &args.skip,
         include: &args.include,
@@ -57,7 +60,7 @@ pub fn cmux(args: ImportCmuxArgs) -> anyhow::Result<()> {
         };
     }
     let chosen = choose(&proposal, &choices)?;
-    let imported = apply_import(&ports, &chosen, now_unix())?;
+    let imported = apply_import(&ports, &chosen, Some(&home), now_unix())?;
     output::import::imported(&imported);
     Ok(())
 }

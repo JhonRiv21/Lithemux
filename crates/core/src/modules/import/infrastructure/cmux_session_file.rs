@@ -28,6 +28,7 @@ const RETRY_AFTER: Duration = Duration::from_millis(250);
 
 pub struct CmuxSessionFile {
     path: PathBuf,
+    retry_after: Duration,
 }
 
 impl CmuxSessionFile {
@@ -36,11 +37,22 @@ impl CmuxSessionFile {
         let path = CMUX_SESSIONS
             .iter()
             .fold(home.to_path_buf(), |path, part| path.join(part));
-        CmuxSessionFile { path }
+        CmuxSessionFile::at(path)
     }
 
     pub fn at(path: impl Into<PathBuf>) -> Self {
-        CmuxSessionFile { path: path.into() }
+        CmuxSessionFile {
+            path: path.into(),
+            retry_after: RETRY_AFTER,
+        }
+    }
+
+    /// How long a half-written file is waited for before the one more read.
+    pub fn retrying_after(self, wait: Duration) -> Self {
+        CmuxSessionFile {
+            retry_after: wait,
+            ..self
+        }
     }
 
     fn read_once(&self) -> Result<Vec<CmuxPanel>, ImportError> {
@@ -104,7 +116,7 @@ impl CmuxSnapshot for CmuxSessionFile {
     fn panels(&self) -> Result<Vec<CmuxPanel>, ImportError> {
         match self.read_once() {
             Err(ImportError::Unreadable { .. }) => {
-                std::thread::sleep(RETRY_AFTER);
+                std::thread::sleep(self.retry_after);
                 self.read_once()
             }
             read => read,

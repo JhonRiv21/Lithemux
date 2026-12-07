@@ -85,6 +85,19 @@ fn card_of(board: &Board<'_>, category: &Category, session: &Session) -> Card {
     }
 }
 
+impl Tree {
+    /// The card of a session, pinned, heading its category or in its list.
+    pub fn card(&self, session_id: &str) -> Option<&Card> {
+        let headers = self.groups.iter().filter_map(|group| group.header.as_ref());
+        let cards = self.groups.iter().flat_map(|group| group.cards.iter());
+        self.pinned
+            .iter()
+            .chain(headers)
+            .chain(cards)
+            .find(|card| card.session_id == session_id)
+    }
+}
+
 pub fn build(board: &Board<'_>) -> Tree {
     let mut pinned: Vec<(i64, Card)> = Vec::new();
     let mut groups = Vec::new();

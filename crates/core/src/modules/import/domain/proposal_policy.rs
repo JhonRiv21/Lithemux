@@ -23,6 +23,8 @@ pub struct Known<'a> {
     /// The user's home folder.
     pub home: Option<&'a str>,
     pub has_conversation: &'a dyn Fn(&str) -> bool,
+    /// Whether a folder is Claude Code's own (D-82).
+    pub is_claude_folder: &'a dyn Fn(&str) -> bool,
 }
 
 enum Left {
@@ -33,7 +35,15 @@ enum Left {
 /// Each Claude panel of cmux as a session of lithemux. A conversation
 /// lithemux already has is left out, so importing again adds nothing twice.
 pub fn propose(panels: &[CmuxPanel], known: &Known<'_>) -> Proposal {
-    let mut proposal = Proposal::default();
+    let mut proposal = Proposal {
+        claude_rooted: known
+            .categories
+            .iter()
+            .filter(|category| (known.is_claude_folder)(&category.root_dir))
+            .map(|category| category.id.clone())
+            .collect(),
+        ..Proposal::default()
+    };
     let mut names = NamesInUse::of(known.categories, known.sessions);
     let mut seen: HashSet<String> = known
         .sessions
@@ -92,6 +102,7 @@ fn propose_one(
         }
     };
     let has_conversation = (known.has_conversation)(claude_session_id);
+    let folder_is_claude = !folder.is_empty() && (known.is_claude_folder)(&folder);
     ProposedSession {
         number,
         name,
@@ -102,6 +113,7 @@ fn propose_one(
         has_conversation,
         selected: has_conversation,
         destination,
+        folder_is_claude,
     }
 }
 
@@ -135,13 +147,14 @@ fn name_of(panel: &CmuxPanel, folder: &str) -> String {
         .unwrap_or_else(|| FALLBACK_NAME.to_string())
 }
 
-/// The home folder is anybody's: the user chooses. Otherwise the deepest
+/// The home folder is anybody's, and Claude Code's own folder is nobody's
+/// (D-82): the user chooses. Otherwise the deepest
 /// category whose root holds the folder (one rooted at the home or above
 /// does not count), or a new one for it.
 fn destination_of(folder: &str, known: &Known<'_>) -> Destination {
     let path = Path::new(folder);
     let is_home = known.home.is_some_and(|home| Path::new(home) == path);
-    if folder.is_empty() || is_home {
+    if folder.is_empty() || is_home || (known.is_claude_folder)(folder) {
         return Destination::Unassigned;
     }
     // A category rooted at the home folder, or above it, would hold every

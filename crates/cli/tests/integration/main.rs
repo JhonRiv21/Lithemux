@@ -8,6 +8,7 @@ mod elsewhere;
 mod import_cmux_test;
 mod inherited_session_test;
 mod lingering_shell_test;
+mod move_and_folders_test;
 mod on_a_terminal_test;
 mod open_test;
 mod sandbox;

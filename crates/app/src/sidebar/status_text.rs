@@ -1,5 +1,7 @@
 //! A status in words and in color.
 
+use lithemux_core::modules::session::CONVERSATION_NOT_FOUND;
+
 use super::status::Status;
 use crate::i18n::Texts;
 use crate::theme;
@@ -47,5 +49,14 @@ pub fn status_color(status: &Status) -> u32 {
         | Status::NotStarted
         | Status::NotRunning
         | Status::OpenElsewhere(_) => theme::colors().text_faint,
+    }
+}
+
+/// The line under a card's title, as it is shown.
+pub fn card_line_text(line: &str, texts: &Texts) -> String {
+    if line == CONVERSATION_NOT_FOUND {
+        texts.get("sidebar.conversation_not_found")
+    } else {
+        line.to_string()
     }
 }

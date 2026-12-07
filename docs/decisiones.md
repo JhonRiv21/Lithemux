@@ -1736,3 +1736,83 @@ La auditoría comprobó con páginas de sonda que cualquier página podía abrir
 - **Nada viene de la red ni de páginas web.** En el navegador (3H), la IPC de las páginas (`crates/webview/src/message.rs`) son textos simples (`click`, `key:cmd-N`) que se comparan sin `serde_json`. `wry` 0.57.2 no depende de `serde_json`.
 - **Decisión.** Los dos avisos van a `ignore` de `deny.toml`, con la razón y «review by 2027-03-07», como los de D-15.
 - **Hay que revisarlo antes** si la app empieza a parsear JSON de la red o de una página, o si sale una versión corregida de `serde_json`.
+
+## D-81 · Mover una sesión a otra categoría
+
+*2026-12-07, bloque 3I, rama `feat/mover-sesiones` (PLAN §3I).*
+
+- **Un solo caso de uso** (`session::move_session`) para los tres caminos: arrastre, menú de la tarjeta y `lithemux mv`.
+  - Lee y escribe dentro de una transacción `IMMEDIATE` (`SqliteSessionTransaction`, con la forma de la del importador). Escribe la categoría, el slug, el tipo, el orden y el `cwd` en un solo `UPDATE` (`relocate`). Todo lo demás queda como estaba: id, conversación, título, rol, modelo, `keep_alive`, la fijación y su orden, preview, no leídos y avisos.
+  - **Mover a la misma categoría** devuelve `None` y no escribe nada. La CLI lo dice y sale con 0.
+- **El `cwd` efectivo no cambia nunca.** Una sesión con conversación y `cwd` vacío trabajaba en la raíz de su categoría. Al moverla se le fija esa raíz de origen como `cwd` propio, en la misma transacción. Una terminal (`profile = shell`) no tiene conversación que perder: con `cwd` vacío sigue a su categoría nueva.
+- **La coordinadora llega como miembro**, haya o no coordinadora en el destino. Es la regla más simple que nunca choca con `one_coordinator_per_category`, y el origen queda sin coordinadora sin que nadie lo decida a ciegas. La barra y la CLI lo avisan.
+- **Un nombre ocupado lleva sufijo** `-2`, `-3`… (`free_slug`, el mismo del importador y de las terminales). Cuenta como ocupado:
+  - el slug de otra sesión del destino;
+  - el nombre de mensajería `<categoría>-<slug>` de cualquier otra sesión (la política `name_owner` de siempre).
+
+  Un choque de nombres de mensajería lleva sufijo en vez de fallar, porque el usuario no eligió ese nombre: lo trae de la otra categoría.
+- **El orden:** la sesión va al final de su lista nueva (`next_sort`). En el origen no se compacta nada: las listas se ordenan por `sort` y los huecos no cambian el orden. El próximo reordenamiento numera desde 1.
+- **Una sesión viva** sigue con su proceso, su panel y su lock, que va por id. Su `-n` y su contexto son los del arranque hasta que se reanude.
+  - El hook (`LITHEMUX_SESSION_ID`) y el aviso a la coordinadora de la §3.1 identifican la sesión por id. El sonido mira la categoría al momento del evento, así que ya sigue a la nueva.
+  - **Límite documentado:** el contexto que el hook entrega en `SessionStart` se arma desde la BD. Si una sesión movida hace `/clear` o `/compact` sin haberse reanudado, recibe el contexto de la categoría nueva, con su nombre nuevo, mientras su `-n` sigue siendo el viejo. Las otras sesiones que la llamen por el nombre nuevo no la encuentran hasta que se reanude. Arreglarlo exige guardar el nombre con que se lanzó (una migración), y no es sencillo: queda así. La barra avisa al mover una sesión activa.
+- **En la barra lateral** (`drop_policy`, pura):
+  - una tarjeta soltada sobre el encabezado de otra categoría, sobre una tarjeta de su lista o sobre «Sin sesiones» se mueve allí;
+  - soltada en su propia categoría, sobre el encabezado no hace nada, y sobre una tarjeta reordena como siempre;
+  - la lista de «Fijadas» no es una categoría: soltar sobre ella solo reordena las fijadas entre sí. Una fijada se mueve igual que las demás y sigue fijada en su lugar;
+  - solo se resalta un destino válido.
+- **El menú** «Mover a categoría ›» abre, donde estaba el menú, la lista de las otras categorías en el orden de la barra. Sin otra categoría, la barra lo dice.
+- **Fuera:** la entrada en la paleta cmd+p era opcional y no se hizo. El tablero (`board.md`) de las dos categorías no se toca.
+
+- **Auditoría del 3I** (7-dic-2026):
+  - **El aviso del sufijo dice la causa** (`Moved::rename`, `RenameCause`). Hay dos textos:
+    - «CATEGORÍA ya tenía una sesión con su nombre»;
+    - «su nombre respondería a `<cat>-<slug>`, que ya es de otra sesión».
+  - **A una terminal no se le dice «se aplica al reanudar»:** no tiene nombre ni contexto propios. Una terminal sin conversación y con `cwd` vacío sigue la raíz de su categoría nueva, y la planificadora lo aceptó.
+
+## D-82 · La carpeta de cada conversación importada
+
+*2026-12-07, bloque 3I, añadido por la planificadora a partir de una copia de solo lectura de la base de Jhon (PLAN §3I.8). Regla H-015.*
+
+- **El bug.**
+  - El importador de cmux tomaba la carpeta de la terminal (`agent.workingDirectory`, `workingDirectory` o `currentDirectory`), que no siempre es la carpeta donde empezó la conversación.
+  - Además dejaba `cwd` vacío cuando esa carpeta era la raíz de la categoría, y la sesión heredaba la raíz.
+  - En los datos de Jhon quedó una categoría «memory» con raíz dentro de la carpeta de memoria de Claude Code, y tres sesiones sin carpeta propia. Una de ellas tiene su conversación en el proyecto del HOME.
+- **Qué cambia:**
+  1. **El importador guarda siempre `cwd`.** Busca la conversación con `TranscriptLocator::exists_for` en, por orden, la carpeta de cmux, la raíz de la categoría que la recibe y el HOME. Si no la encuentra en ninguna:
+     - guarda la carpeta de cmux;
+     - deja en la tarjeta el aviso de que no se encontró la conversación (desde la auditoría, una clave que la barra traduce);
+     - la nombra en la salida de la CLI y en la ventana de importación.
+  2. **La carpeta de Claude Code** (`CLAUDE_CONFIG_DIR` o `~/.claude`) nunca se propone como raíz. Una sesión que trabajaba ahí va con las del HOME, a elección del usuario, con su carpeta intacta.
+  3. **`locate_root` rechaza esa carpeta como raíz** con `CategoryError::ClaudeFolder`, en `lithemux cat add` y en el diálogo de la barra. Hoy la raíz no se edita después de crear la categoría: no hay `cat set --root` que revisar.
+  4. **`lithemux doctor`** revisa cada sesión cuya conversación existe y avisa si no está en su carpeta efectiva. Las sesiones sin conversación todavía no cuentan.
+     - **`--fix`** busca entre la carpeta que cmux tenga para esa conversación (si el archivo de cmux está), la raíz de la categoría y el HOME, y guarda la primera que tenga el transcript. Si no encuentra ninguna, no toca nada.
+     - **`lithemux set <cat>/<sesión> --cwd <dir>`** acepta la carpeta solo si la conversación está guardada para ella; una sesión sin conversación toma cualquiera.
+  5. **Mover congela la carpeta** (D-81).
+- **Cómo se sabe la carpeta de una conversación.**
+  - El principio 4 documenta `~/.claude/projects/<cwd codificado>/<uuid>.jsonl`, pero no cómo se codifica la ruta. Se usa la codificación observada: cada carácter que no es letra ni dígito ASCII pasa a `-`. Así, `/Users/x/.claude/projects/-Users-x/memory` es `-Users-x--claude-projects--Users-x-memory`, que coincide con el nombre que dio la planificadora.
+  - Vive solo en `transcript_locator.rs`, la única lectura permitida, y solo comprueba que el archivo exista.
+  - Si Claude Code cambia la codificación (por ejemplo, con rutas muy largas), la respuesta es «no encontrado». Eso se convierte en un aviso, nunca en un cambio a ciegas.
+- **Una diferencia con los hechos verificados.**
+  - El PLAN dice que `--resume <uuid>` encuentra el transcript aunque cambie el cwd, siempre que haya uno solo con ese id. La planificadora dice que desde otra carpeta no lo encontraría.
+  - No lo comprobé: las pruebas nunca usan el `claude` real.
+  - El arreglo vale igual en los dos casos, porque reanudar desde la carpeta de la conversación es correcto pase lo que pase.
+- **La regla H-015** marca, en `modules/import/`, un `cwd:` escrito como `None` o como algo condicional. No ve un `cwd` vacío armado en otra variable; para eso está `import_folder_test.rs`.
+- **Los datos de Jhon no se tocaron:** la planificadora los arregla con la CLI, con `doctor --fix` y `set --cwd`.
+- **Auditoría del 3I** (7-dic-2026):
+  - **La importación nunca usa la carpeta de Claude Code, por ningún camino.** `check_destination` está en `core` y la llaman `apply_import` (por cada sesión), la CLI con `--into` y la propuesta.
+    - Rechaza una categoría existente con raíz ahí y una raíz nueva ahí, con `ImportError::ClaudeFolder`.
+    - La propuesta trae `claude_rooted`, las categorías con raíz ahí, y `folder_is_claude` por sesión. La ventana no ofrece ni unas ni otra.
+  - **El aviso de la tarjeta es una clave,** `CONVERSATION_NOT_FOUND` (`lithemux:conversation-not-found`), y no un texto en inglés. La barra lo dice con `sidebar.conversation_not_found` en el idioma del usuario.
+    - `set_cwd` lo borra, así que `set --cwd` y `doctor --fix` lo limpian.
+    - Un aviso guardado por la versión anterior de este bloque no existe fuera de esta rama, que nunca llegó a `main`.
+  - **`doctor` también reporta las sesiones hibernadas cuya conversación no está en ninguna carpeta conocida.** Una sesión hibernada tiene algo que reanudar, y las importadas llegan hibernadas. Una que nunca arrancó sigue fuera: no tener transcript es lo normal para ella.
+  - **`set` valida antes de escribir.**
+    - `check_session_folder` comprueba la carpeta sin escribir nada.
+    - Los cambios van juntos en una `SqliteSessionTransaction`.
+    - Un `--cwd` rechazado, o una coordinadora que choca, deja todo como estaba.
+  - **Las rutas se normalizan en `transcript_locator.rs`** antes de codificar la carpeta del proyecto y antes de comparar con la carpeta de Claude Code:
+    - `.` y `..` se resuelven;
+    - la parte existente de la ruta se canonicaliza (realpath, siguiendo symlinks), porque es la carpeta que ve un `claude` arrancado ahí;
+    - la comparación con la carpeta de Claude Code no distingue mayúsculas, porque macOS no las distingue. En un volumen que sí las distinga, `.Claude` contaría como `.claude`, un falso positivo aceptable.
+  - **Límite:** los caracteres fuera del BMP (por ejemplo, un emoji en el nombre de una carpeta) se codifican aquí como un `-` por carácter. Claude Code, que corre en JavaScript, probablemente pone uno por unidad UTF-16, es decir dos. Una carpeta así no se encontraría, y eso solo produce un aviso.
+

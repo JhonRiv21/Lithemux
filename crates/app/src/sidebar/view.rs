@@ -31,7 +31,7 @@ pub(super) struct OpenMenu {
 
 /// Where the menu of the session in view opens when the keyboard asks for
 /// it: at the top of the sidebar, under the title bar.
-const KEYBOARD_MENU_AT: (f32, f32) = (24.0, 64.0);
+pub(super) const KEYBOARD_MENU_AT: (f32, f32) = (24.0, 64.0);
 
 pub struct Sidebar {
     pub(super) live: Entity<Live>,
@@ -110,15 +110,7 @@ impl Sidebar {
         cx: &mut Context<Self>,
     ) {
         let tree = self.live.read(cx).tree();
-        let headers = tree.groups.iter().filter_map(|group| group.header.as_ref());
-        let cards = tree.groups.iter().flat_map(|group| group.cards.iter());
-        let Some(card) = tree
-            .pinned
-            .iter()
-            .chain(headers)
-            .chain(cards)
-            .find(|card| card.session_id == session_id)
-        else {
+        let Some(card) = tree.card(session_id) else {
             return;
         };
         let (x, y) = KEYBOARD_MENU_AT;
@@ -174,7 +166,7 @@ impl Sidebar {
 
     /// What a click on a card, a menu entry or a button asks for.
     pub fn run(&mut self, command: MenuCommand, window: &mut Window, cx: &mut Context<Self>) {
-        self.menu = None;
+        let at = self.menu.take().map(|menu| menu.at);
         match command {
             MenuCommand::Open(id) => {
                 self.workspace
@@ -193,6 +185,8 @@ impl Sidebar {
             MenuCommand::SetKeepAlive(id, keep) => {
                 self.change(cx, |actions| actions.set_keep_alive(&id, keep));
             }
+            MenuCommand::ShowMoveTargets(id) => self.show_move_targets(&id, at, window, cx),
+            MenuCommand::MoveSession(id, to) => self.move_session_to(&id, &to, cx),
             MenuCommand::ShiftSession(id, by) => {
                 self.change(cx, |actions| actions.shift_session(&id, by));
             }
@@ -208,8 +202,9 @@ impl Sidebar {
             MenuCommand::DeleteSession(id) => self.confirm_delete_session(id, window, cx),
             MenuCommand::DeleteCategory(id) => self.confirm_delete_category(id, window, cx),
         }
-        // A form keeps the keyboard for its field.
-        if self.form.is_none() && self.menu_focus.is_focused(window) {
+        // A form keeps the keyboard for its field, and a menu that opened
+        // from another, such as «Move to category ›», for its entries.
+        if self.form.is_none() && self.menu.is_none() && self.menu_focus.is_focused(window) {
             self.give_back_the_keyboard(window, cx);
         }
         cx.notify();

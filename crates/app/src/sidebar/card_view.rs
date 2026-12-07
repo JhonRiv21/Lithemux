@@ -6,9 +6,11 @@ use gpui::{
 };
 
 use super::drag::CardDrag;
+use super::drop_policy::{CardDrop, DropTarget, card_drop};
 use super::menu::{MenuCommand, card_menu};
+use super::moving::DropOn;
 use super::port_chips::ports_shown;
-use super::status_text::{card_status_text, status_color};
+use super::status_text::{card_line_text, card_status_text, status_color};
 use super::tree::Card;
 use super::view::Sidebar;
 use crate::status_bar::memory_label::memory_label;
@@ -48,12 +50,26 @@ impl Sidebar {
         let drag = CardDrag {
             session_id: card.session_id.clone(),
             title: card.title.clone().into(),
+            category_id: card.category_id.clone(),
+            is_pinned: card.is_pinned,
         };
+        let (category, is_pinned) = (card.category_id.clone(), card.is_pinned);
+        let lands = DropOn::Card(category.clone(), is_pinned);
         let title_row = self.render_title_row(card);
         let status_row = self.render_status_row(card, cx);
         self.card_frame(card, is_in_focus, hangs)
             .hover(|style| style.bg(rgb(theme::colors().surface_hover)))
-            .drag_over::<CardDrag>(|style, _, _, _| style.border_color(rgb(theme::colors().accent)))
+            .drag_over::<CardDrag>(move |style, drag, _, _| {
+                let target = DropTarget::Card {
+                    category_id: &category,
+                    is_pinned,
+                };
+                if card_drop(drag.dragged(), target) == CardDrop::Nothing {
+                    style
+                } else {
+                    style.border_color(rgb(theme::colors().accent))
+                }
+            })
             .on_click(cx.listener(move |this, _, window, cx| {
                 this.run(MenuCommand::Open(opened.clone()), window, cx);
             }))
@@ -65,8 +81,7 @@ impl Sidebar {
             )
             .on_drag(drag, |drag, _, _, cx| cx.new(|_| drag.clone()))
             .on_drop(cx.listener(move |this, drag: &CardDrag, _, cx| {
-                let dragged = drag.session_id.clone();
-                this.change(cx, |actions| actions.drop_session_on(&dragged, &dropped_on));
+                this.drop_card(drag, &lands, Some(&dropped_on), cx);
             }))
             .child(title_row)
             .children(card.preview.clone().map(|preview| {
@@ -74,7 +89,7 @@ impl Sidebar {
                     .truncate()
                     .text_xs()
                     .text_color(rgb(theme::colors().text_muted))
-                    .child(preview)
+                    .child(card_line_text(&preview, &self.texts))
             }))
             .child(status_row)
             // A coordinator shown only to head what the search found.

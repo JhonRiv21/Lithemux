@@ -14,6 +14,10 @@ pub enum MenuCommand {
     SetCoordinator(String, bool),
     SetKeepAlive(String, bool),
     ShiftSession(String, isize),
+    /// Opens the list of the categories it can go to.
+    ShowMoveTargets(String),
+    /// The session, and the category it goes to.
+    MoveSession(String, String),
     DeleteSession(String),
     NewSession(String, Profile),
     RenameCategory(String),
@@ -28,10 +32,16 @@ pub struct MenuItem {
     /// The key of its text in `locales/*.toml`.
     pub label: &'static str,
     pub command: MenuCommand,
+    /// Shown instead of the text of `label`: a category's own name.
+    pub name: Option<String>,
 }
 
 fn item(label: &'static str, command: MenuCommand) -> MenuItem {
-    MenuItem { label, command }
+    MenuItem {
+        label,
+        command,
+        name: None,
+    }
 }
 
 pub fn card_menu(card: &Card) -> Vec<MenuItem> {
@@ -69,10 +79,27 @@ pub fn card_menu(card: &Card) -> Vec<MenuItem> {
             item("menu.keep_alive_on", MenuCommand::SetKeepAlive(id(), true))
         });
     }
+    items.push(item(
+        "menu.move_to_category",
+        MenuCommand::ShowMoveTargets(id()),
+    ));
     items.push(item("menu.move_up", MenuCommand::ShiftSession(id(), -1)));
     items.push(item("menu.move_down", MenuCommand::ShiftSession(id(), 1)));
     items.push(item("menu.delete", MenuCommand::DeleteSession(id())));
     items
+}
+
+/// «Move to category ›»: every other category, in the sidebar's order.
+pub fn move_menu(card: &Card, groups: &[Group]) -> Vec<MenuItem> {
+    groups
+        .iter()
+        .filter(|group| group.category_id != card.category_id)
+        .map(|group| MenuItem {
+            label: "menu.move_to_category",
+            command: MenuCommand::MoveSession(card.session_id.clone(), group.category_id.clone()),
+            name: Some(group.name.clone()),
+        })
+        .collect()
 }
 
 /// A click on a category's name: folds or unfolds it. While the sidebar
