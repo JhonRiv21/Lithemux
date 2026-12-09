@@ -61,6 +61,14 @@ fn what_the_documentation_says_claude_code_sets_is_dropped() {
     assert!(kept.is_empty(), "{kept:?}");
 }
 
+// 3F-e: exported by Claude Code to what it spawns, seen in a session of
+// December 2026; a `claude` that lithemux starts must not inherit it
+#[test]
+fn the_folder_settings_flag_claude_code_exports_is_dropped() {
+    let kept = names(&["CLAUDE_CODE_STARTER_READS_FOLDER_SETTINGS", "HOME"]);
+    assert_eq!(kept, ["HOME"]);
+}
+
 // PLAN §2.0 point 19: "no se quitan las variables de configuración"
 #[test]
 fn what_the_user_configures_is_kept() {
@@ -69,6 +77,8 @@ fn what_the_user_configures_is_kept() {
         "CLAUDE_CONFIG_DIR",
         "CLAUDE_CODE_FORCE_SESSION_PERSISTENCE",
         "CLAUDE_CODE_SUBAGENT_MODEL",
+        "CLAUDE_CODE_DISABLE_MOUSE",
+        "CLAUDE_CODE_DISABLE_MOUSE_CLICKS",
         "CLAUDE_ENV_FILE",
         "ANTHROPIC_API_KEY",
         "HOME",

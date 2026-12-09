@@ -8,12 +8,15 @@ use gpui::{
     prelude::*,
 };
 
+use super::clipboard_paste::{CTRL_V, PasteAction, Pasting, paste_action};
+use super::clipboard_read::clipboard_contents;
 use super::composition::Composition;
 use super::grid::CursorSnapshot;
 use super::ime_log::{kind_of_key, trace};
 use super::keys::{KeyModifiers, KeyPress};
 use super::listening::Listening;
 use super::paint::{FontMetrics, Frame, measure, paint_frame};
+use super::pointer_state::PointerState;
 use super::pty::GridSize;
 use super::session::TerminalSession;
 use crate::edit_actions::{Copy, Paste};
@@ -39,6 +42,12 @@ pub struct TerminalView {
     pub(super) silence_watch: Option<Task<()>>,
     pub(super) placement: Option<Placement>,
     pub(super) selecting: bool,
+    /// Each press of the left button and its release (3F-e).
+    pub(super) pointer: PointerState,
+    /// The arrows of a click, while a second click may still come.
+    pub(super) arrows_wait: Option<Task<()>>,
+    /// An image alone goes to Claude Code as ctrl+v, never to a shell.
+    pasting: Pasting,
     pub(super) wheel_remainder: f32,
     _repaint_on_output: Task<()>,
     _focus_subscriptions: [Subscription; 2],
@@ -79,10 +88,24 @@ impl TerminalView {
             silence_watch: None,
             placement: None,
             selecting: false,
+            pointer: PointerState::default(),
+            arrows_wait: None,
+            pasting: Pasting::default(),
             wheel_remainder: 0.0,
             _repaint_on_output: repaint_on_output,
             _focus_subscriptions: focus_subscriptions,
         }
+    }
+
+    /// The session runs Claude Code: cmd+v with an image alone attaches it
+    /// (audit of 3F-e, 10).
+    pub fn pasting_into_claude(mut self, claude: bool) -> Self {
+        self.pasting = if claude {
+            Pasting::IntoClaude
+        } else {
+            Pasting::IntoShell
+        };
+        self
     }
 
     pub fn has_exited(&self) -> bool {
@@ -191,15 +214,21 @@ impl TerminalView {
         true
     }
 
+    /// Text as always; an image alone as ctrl+v, which Claude Code answers
+    /// by reading the clipboard itself (3F-e).
     fn paste(&mut self, cx: &mut Context<Self>) {
-        let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) else {
-            return;
-        };
-        self.session.paste(&text);
+        let contents = clipboard_contents(cx.read_from_clipboard().as_ref());
+        match paste_action(contents, self.pasting) {
+            PasteAction::Text(text) => self.session.paste(&text),
+            PasteAction::AttachImage => self.session.write(vec![CTRL_V]),
+            PasteAction::Nothing => return,
+        }
         self.reset_the_composition(cx);
         self.follow_input(cx);
     }
 
+    /// Only a local selection: without one the clipboard is left alone, so
+    /// what Claude Code just copied with pbcopy stays (3F-e).
     fn copy(&mut self, cx: &mut Context<Self>) {
         if let Some(text) = self.session.selected_text() {
             cx.write_to_clipboard(ClipboardItem::new_string(text));
@@ -226,6 +255,7 @@ impl Render for TerminalView {
             .on_mouse_down(MouseButton::Left, cx.listener(Self::on_mouse_down))
             .on_mouse_move(cx.listener(Self::on_mouse_move))
             .on_mouse_up(MouseButton::Left, cx.listener(Self::on_mouse_up))
+            .on_mouse_up_out(MouseButton::Left, cx.listener(Self::on_mouse_up_out))
             .on_scroll(cx.listener(Self::on_scroll))
             .child(
                 canvas(

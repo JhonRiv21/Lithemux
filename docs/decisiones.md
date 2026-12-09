@@ -303,6 +303,7 @@ Cada aviso ignorado lleva fecha de revisión en `deny.toml` (2027-02-21) y se re
 | Vistas en el entorno real de una sesión de la v2.1.330, sin documentar | `CLAUDE_CODE_ENTRYPOINT`, `CLAUDE_CODE_EXECPATH`, `CLAUDE_CODE_SESSION_ATTENDED`, `CLAUDE_CODE_CHILD_NOTES_DIR` |
 | Nombrada en el plan; no la vi en esta máquina ni en la documentación | `CLAUDE_CODE_SSE_PORT` |
 | Vista en el entorno real; la encontró la auditoría | `AI_AGENT` |
+| Vista en el entorno real de una sesión de diciembre de 2026, sin documentar (3F-e): Claude Code la exporta a sus hijos y hacía fallar un test de `core` corrido desde esa sesión | `CLAUDE_CODE_STARTER_READS_FOLDER_SETTINGS` |
 | cmux | todo lo que empiece por `CMUX_` (vi 28 variables distintas en una pestaña) |
 
 **Añadido tras la auditoría: lo que no es un simple nombre.** La lista dejó de ser un filtro de nombres y pasó a ser una limpieza del entorno (`without_session_markers`), siempre en el mismo archivo:
@@ -1660,12 +1661,12 @@ La auditoría comprobó con páginas de sonda que cualquier página podía abrir
 - **La rueda y el touchpad nunca se convierten en teclas** (H-014).
   - **El bug.** En Claude Code, el touchpad mostraba el historial de prompts («History 11/13»). `on_scroll` mandaba flechas arriba y abajo en la pantalla alterna con el modo 1007 (alternate scroll). Jhon quiere el historial solo con las flechas del teclado.
   - **Ahora lo decide una política pura** (`terminal_view/wheel.rs`), en este orden:
-    1. si el programa pidió reporte de ratón (1000, 1002 o 1003), la rueda le llega como evento de ratón: botones 64 y 65 en la celda del puntero, como en xterm y Ghostty. Se usa la forma SGR (1006) o la clásica, y la clásica con coordenadas UTF-8 (1005). La clásica no puede nombrar columnas ni filas más allá de 223; ahí no se manda nada, como hace xterm;
+    1. si el programa pidió reporte de ratón (1000, 1002 o 1003), la rueda le llega como evento de ratón: botones 64 y 65 en la celda del puntero, como en xterm y Ghostty. Se usa la forma SGR (1006) o la clásica, y la clásica con coordenadas UTF-8 (1005). La clásica no puede nombrar columnas ni filas más allá de 223: ahí dice 223, como hace xterm (corregido en la auditoría del 3F-e: antes no se mandaba nada, y xterm no omite el reporte);
     2. en la pantalla alterna sin reporte de ratón, no hace nada;
     3. en la pantalla normal, desplaza el historial de la terminal, como antes.
   - Se ignora el modo 1007.
   - **El reporte gana también en la pantalla normal.** Un programa que pidió el ratón fuera de la pantalla alterna recibe la rueda, como en xterm.
-  - **Solo se reporta la rueda.** Clics y arrastres siguen siendo selección local aunque el programa haya pedido el ratón: copiar con el ratón importa más que los clics dentro de Claude Code. Si un programa los necesitara, es otra decisión.
+  - **Solo se reporta la rueda** (reemplazado por D-83, 9-dic-2026: los clics también se reportan). Clics y arrastres siguen siendo selección local aunque el programa haya pedido el ratón: copiar con el ratón importa más que los clics dentro de Claude Code. Si un programa los necesitara, es otra decisión.
   - **Sin modificadores en el reporte.** Shift, Alt y Ctrl no se suman al botón.
   - **Solo en las terminales.** Con una página al frente, WebKit atiende su propia rueda y su teclado: `wheel.rs` y el ⌫ sobre la selección están en `TerminalView`, que no recibe esos eventos. cmd+a, cmd+x y cmd+z de la página son acciones de edición que una terminal no atiende, y no pasan por el borrado de la selección, que solo mira ⌫ sin modificadores.
   - **Un movimiento manda como máximo 64 reportes,** para que un gesto rápido del touchpad no inunde al programa.
@@ -1718,7 +1719,7 @@ La auditoría comprobó con páginas de sonda que cualquier página podía abrir
   - el foco al panel vecino sigue valiendo;
   - **la barra queda** + micrófono ◫ ⊟ ◎ | cerrar panel, sin recortes en un panel angosto.
 
-## D-80 · Dos avisos de `serde_json` sin versión corregida
+## D-80 · Avisos de `serde_json` sin versión corregida (dos, y un tercero en el 3F-e)
 
 *2026-12-07, ronda de la auditoría del 3F-b/c/d, rama `feat/dictado`.*
 
@@ -1736,6 +1737,10 @@ La auditoría comprobó con páginas de sonda que cualquier página podía abrir
 - **Nada viene de la red ni de páginas web.** En el navegador (3H), la IPC de las páginas (`crates/webview/src/message.rs`) son textos simples (`click`, `key:cmd-N`) que se comparan sin `serde_json`. `wry` 0.57.2 no depende de `serde_json`.
 - **Decisión.** Los dos avisos van a `ignore` de `deny.toml`, con la razón y «review by 2027-03-07», como los de D-15.
 - **Hay que revisarlo antes** si la app empieza a parsear JSON de la red o de una página, o si sale una versión corregida de `serde_json`.
+- **Un tercer aviso, RUSTSEC-2026-0659** (9-dic-2026, encargo 3F-e). Deserializar directo desde texto JSON un mapa con clave `bool` (`HashMap<bool, …>`) produce comportamiento indefinido si una clave empieza con un carácter no ASCII. Tampoco tiene versión corregida, y gpui fija `serde_json`.
+  - **No nos alcanza:** ni la app ni `core` tienen mapas con clave `bool`. Lo comprobé con `grep -rnE '(Hash|BTree|Index)?Map<\s*bool' crates`, sin resultados. Además, todo el JSON que se parsea es local, como arriba.
+  - **Decisión:** va a `ignore` de `deny.toml`, con la razón y «review by 2027-03-07», como los otros dos.
+  - **Hay que revisarlo antes** si aparece un mapa con clave `bool` que se deserialice desde JSON.
 
 ## D-81 · Mover una sesión a otra categoría
 
@@ -1816,3 +1821,54 @@ La auditoría comprobó con páginas de sonda que cualquier página podía abrir
     - la comparación con la carpeta de Claude Code no distingue mayúsculas, porque macOS no las distingue. En un volumen que sí las distinga, `.Claude` contaría como `.claude`, un falso positivo aceptable.
   - **Límite:** los caracteres fuera del BMP (por ejemplo, un emoji en el nombre de una carpeta) se codifican aquí como un `-` por carácter. Claude Code, que corre en JavaScript, probablemente pone uno por unidad UTF-16, es decir dos. Una carpeta así no se encontraría, y eso solo produce un aviso.
 
+
+## D-83 · Los clics van al programa que pidió el ratón; clic que mueve el cursor y pegar imágenes
+
+*2026-12-09, encargo 3F-e, rama `feat/clic-mueve-cursor` desde `main` 9154788. Reemplaza el punto «Solo se reporta la rueda» de D-78.*
+
+- **Por qué cambia D-78.**
+  - Jhon quiere hacer clic en los shells y agentes que Claude Code muestra, como en cmux, y clic en el prompt para corregir una palabra («si oprimo en una parte del texto, me lleve a ella»).
+  - Claude Code en pantalla completa dibuja en la pantalla alterna, pide el ratón y lo atiende él mismo. La documentación oficial lo describe en «Use the mouse» (<https://code.claude.com/docs/en/fullscreen.md>): clic en el prompt para ubicar el cursor; clic en filas de agentes y tareas, sugerencias, menús y resultados colapsados; y su propia selección con doble y triple clic, que copia al soltar.
+  - El registro de modos de Jhon mostró 1049, 1003 y 1006. En cmux funciona porque Ghostty reporta los clics; lithemux se los quedaba para la selección local, y por eso no se podía hacer clic en los agentes.
+- **El botón izquierdo se reporta** si el programa pidió 1000, 1002 o 1003 (`terminal_view/pointer_policy.rs`):
+  - presionar es el botón 0; soltar es SGR con «m», o el botón 3 en la forma clásica;
+  - con 1002 o 1003, el arrastre con el botón presionado es 32 + botón; con 1003, el movimiento sin botón es 35;
+  - solo se reporta cuando cambia la celda, y la celda siempre cae en la grilla (`cell_of.rs`);
+  - la forma es la que pidió el programa: SGR (1006), la clásica o la clásica con UTF-8 (1005). La clásica no puede nombrar columnas ni filas más allá de 223: ahí dice 223, como xterm, para la presión, el arrastre, el soltar y la rueda. Así un arrastre o un soltar pasada esa columna nunca se pierde y el botón no queda «pegado» en el programa (auditoría, 3). La codificación es una sola para la rueda y los clics (`mouse_report.rs`);
+  - los modificadores no se suman al botón;
+  - un clic reportado no hace selección local y limpia la que hubiera;
+  - el clic que da foco al panel o a la ventana también se reporta: gpui lo entrega con `first_mouse` y la vista no lo descarta. Según la planificadora, Claude Code lo espera desde 2.1.337 (no lo comprobé);
+  - si el botón se suelta fuera de la vista, el programa recibe igual su soltar (`on_mouse_up_out`), en la celda más cercana;
+  - **cada presión se empareja con su soltar en una máquina de estados pura** (`pointer_state.rs`, auditoría, 2 y 4). `pointer.rs` solo la llama:
+    - el soltar de una presión reportada solo se escribe si el programa sigue pidiendo el ratón. fzf o un menú que se cierra al presionar apagan el ratón, y su soltar no debe caer en zsh como texto (`ESC[<0;…m`);
+    - una presión local olvida una presión reportada vieja, cuyo soltar nunca llegó: no se come el soltar de una selección con Shift;
+  - un reporte de movimiento no repinta la vista, porque nada de lo que se ve cambió (auditoría, 6);
+  - **notas, sin cambio:** el movimiento con el botón derecho presionado se reporta como 35 (movimiento sin botón), porque solo se sigue el izquierdo; y un arrastre que entra desde otro elemento con el botón ya presionado se reporta como movimiento sin botón, porque el programa no recibió esa presión.
+- **Shift fuerza la selección local de siempre,** también con doble y triple clic, como en xterm y Ghostty. Ahí ⌫ sobre la selección sigue como en D-78. En pantalla completa el borrado lo decide Claude Code.
+- **Los botones derecho y del medio** siguen como antes.
+- **cmd+c sin selección local no toca el portapapeles.** `copy` solo escribe si hay texto seleccionado en la terminal, así que lo que Claude Code acaba de copiar con `pbcopy` no se pisa.
+- **El entorno no apaga el ratón de Claude Code.** Nada en el repo pone `CLAUDE_CODE_DISABLE_MOUSE` ni `CLAUDE_CODE_DISABLE_MOUSE_CLICKS`. Si el shell de Jhon las exportara, `child_env` las heredaría como cualquier otra variable.
+- **El clic que mueve el cursor queda de respaldo** (`click_to_move.rs`, `click_rows.rs`).
+  - Solo se aplica si el programa no pidió ratón y la terminal está en la pantalla normal: zsh o Claude Code clásico. En la pantalla alterna sin ratón (`less`, `vim` con `mouse=`) no manda nada, porque ahí ← hace otra cosa.
+  - **Cuándo:** clic izquierdo simple, sin modificadores, que se suelta sin arrastre; con el cursor visible, la vista sin desplazar en el historial y sin texto marcado del dictado ni de un IME. El doble y el triple clic siguen seleccionando.
+    - **Las flechas esperan a un segundo clic** (auditoría, 1). El primer clic de un doble clic llega con `click_count` 1; si mandara sus flechas al soltarse, el cursor se movería antes de la selección y ⌫ sobre ella (D-78) borraría un solo carácter. Por eso las flechas salen 500 ms después del soltar, y otra presión antes las cancela. gpui no expone el intervalo de doble clic del sistema, así que el tiempo es fijo.
+    - **El clic que da foco a un panel que no lo tenía no mueve el cursor** (auditoría, 8): solo da el foco. Los clics reportados al programa sí se mandan aunque den foco.
+  - **El bloque del prompt** (auditoría, 5; reemplaza la versión anterior, que tomaba como prompt la salida pegada al prompt de zsh):
+    - si hacia arriba, antes de una fila vacía y dentro de 256 filas, hay un borde de caja (una fila hecha solo de caracteres U+2500–U+257F), el bloque es la caja: desde la fila siguiente al borde hasta el otro borde o una fila vacía. Es Claude Code clásico;
+    - si no, el bloque es la fila del cursor más las que la terminal unió a ella con WRAPLINE, hacia arriba y hacia abajo. Es zsh, donde la salida de `ls` queda pegada al prompt sin una fila vacía;
+    - un clic fuera del bloque no hace nada.
+  - **Una sugerencia gris no es texto** (auditoría, 7). fish y zsh-autosuggestions dibujan con DIM lo que sugieren a la derecha del cursor, y → la acepta. A la derecha del cursor, en su fila y en las siguientes, el texto termina en la primera celda DIM, así que un clic sobre la sugerencia no manda nada.
+  - **Un cursor en espera de salto de línea** (`input_needs_wrap`, tras escribir en la última columna) está después de la última letra, no sobre ella: su posición cuenta uno más (auditoría, 9). Vale para el clic y para ⌫ sobre la selección de D-78, que antes no borraba una selección que llegaba hasta el final de una fila llena.
+  - **Cuánto:** cuenta los caracteres entre el clic y el cursor con las reglas de D-78, que ahora viven en un solo lugar (`prompt_rows.rs`) para ⌫ y para el clic: la sangría no cuenta, cada salto duro cuenta uno, una fila con WRAPLINE va completa y su salto no cuenta, y se cuenta por carácter (una letra ancha o acentuada es uno; los combinantes no cuentan).
+  - Un clic en la sangría o en «❯ » cuenta como la primera letra de la fila; a la derecha del texto, como el final del texto de esa fila; más allá del final, como el final. Cualquier mitad de una letra ancha es esa letra. La fila del cursor llega al menos hasta el cursor, aunque haya espacios tecleados al final.
+  - **Qué manda:** N ← o N →, como las manda el teclado (`keys.rs`): CSI D/C, o SS3 si el programa pidió las teclas de cursor de aplicación (DECCKM). Tope de 4096; con N = 0 no manda nada. **Nunca ↑ ni ↓**: abrirían el historial de prompts (H-014). La regla **H-016** lo vigila en `terminal_view/click_*.rs`.
+  - **Límites,** los mismos de D-78: si Claude Code partió una palabra sin espacio, el cursor queda corrido una posición por cada corte; una fila vacía dentro del prompt corta el bloque; con el cursor oculto no se mueve.
+- **Pegar imágenes con cmd+v** (`clipboard_paste.rs`, `clipboard_read.rs`). La documentación oficial dice que en macOS la imagen se pega con ctrl+v: Claude Code lee el portapapeles él mismo.
+  - con texto en el portapapeles, se pega el texto como siempre, aunque también haya imagen: copiar un archivo en Finder trae su ruta como texto;
+  - con una imagen y sin texto, se manda 0x16 (ctrl+v), sin bracketed paste, **solo en sesiones con perfil claude** (auditoría, 10). En una sesión de shell no se manda nada: en zsh, 0x16 es quoted-insert;
+  - vacío, no se manda nada;
+  - ctrl+v desde el teclado ya llegaba como 0x16 por `keys.rs`; lo confirma un test.
+  - **Lo que entrega gpui en macOS,** leído en su código (`gpui_macos/src/pasteboard.rs`, revisión d01b134): primero las rutas de archivos con su texto, después el texto, y solo si no hay texto prueba las imágenes en orden (PNG, JPEG, WebP, GIF, SVG, BMP, TIFF…). PNG y TIFF salen como `ClipboardEntry::Image`, y gpui tiene un test que lo comprueba para PNG. La captura de cmd+ctrl+shift+4 deja PNG y TIFF en el portapapeles, pero eso no lo comprobé corriendo nada: no toqué el portapapeles de Jhon. Lo prueba Jhon en el manual.
+- **Fuera de este encargo:** cmd+clic para abrir URLs (pendiente) y soltar archivos sobre la terminal.
+- **Solo terminales.** Una página del navegador al frente no pasa por `TerminalView`.
+- Lo cubren tests de las políticas (clics por modo, arrastre, movimiento, formas SGR, clásica y UTF-8, el límite de 223, Shift, el respaldo por pantalla, el portapapeles y el clic que mueve el cursor), otros sobre un emulador real (los modos que pidió Claude Code y la caja de Claude Code con un prompt de dos filas) y el test de ctrl+v. Ninguno corre el `claude` real ni toca el portapapeles. La vista de gpui no tiene tests propios: sus decisiones están en las políticas, y los clics en la app los prueba Jhon. Los arreglos de la auditoría llevan cada uno un test que falló antes del arreglo: la máquina de estados de presionar y soltar (`pointer_state_test.rs`, incluido clic → triple clic → ⌫ sobre un emulador), el límite de 223, el bloque con la salida de `ls` pegada a zsh, la sugerencia DIM, el cursor en espera de salto de línea y cmd+v en una sesión de shell.

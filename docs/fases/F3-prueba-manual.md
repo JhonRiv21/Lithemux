@@ -830,3 +830,64 @@ lithemux set cat/sesion --cwd <carpeta>   # rechazada si la conversación no est
 - Mueve una sesión a una categoría donde su nombre de mensajería chocaría con el de otra sesión (por ejemplo, `a-b/c` existe y mueves `x/b-c` a `a`): el aviso dice que el nombre respondería a `a-b-c`, no que la categoría ya tenía ese nombre.
 
 - [ ] PASA  - [ ] FALLA
+
+## Bloque 3F-e
+
+Clics al programa, clic que mueve el cursor y pegar imágenes (§3F-e; D-83). Rama `feat/clic-mueve-cursor`, en el worktree `~/Personal/lithemux-clic`. Los pasos son de Jhon y de la planificadora: la ejecutora no envió teclas ni clics, y no abrió la app.
+
+**Antes de empezar:** arma el `.app` de revisión desde el worktree y ábrelo con el registro de modos, como en el paso 11 del 3F-c.
+
+### 1. Clics en Claude Code a pantalla completa
+
+- Abre Claude Code en pantalla completa y lanza un agente o una tarea en segundo plano.
+- Haz clic en la fila del agente o de la tarea: se abre. Haz clic en una sugerencia, en un menú y en un resultado colapsado: responden como en cmux.
+- Haz clic dentro del prompt, sobre una palabra de la mitad: el cursor queda ahí. Escribe una letra y aparece en ese lugar.
+- Doble clic en una palabra y triple clic en una fila: selecciona Claude Code, no la terminal. Al soltar, cmd+v en otro lado pega lo que seleccionaste.
+- Con lithemux en segundo plano, haz clic sobre una fila de agente: la ventana se activa y el agente se abre con ese mismo clic.
+- Arrastra desde dentro de la vista y suelta fuera del panel: Claude Code no queda con el botón «pegado» (el siguiente movimiento no sigue seleccionando).
+
+- [ ] PASA  - [ ] FALLA
+
+### 2. Shift y la selección local
+
+- Con Shift, arrastra sobre la salida de Claude Code: se selecciona con la selección de la terminal, y cmd+c la copia.
+- Shift + doble clic y Shift + triple clic: también seleccionan en la terminal.
+- Sin selección de la terminal, cmd+c no cambia el portapapeles: copia algo en otra app, vuelve, pulsa cmd+c y pega en otra app: sigue lo de antes.
+- Después de seleccionar con un clic de Claude Code (que copia al soltar), cmd+c no pisa lo que Claude Code copió.
+
+- [ ] PASA  - [ ] FALLA
+
+### 3. Clic que mueve el cursor en zsh
+
+- En zsh, escribe una línea larga sin ejecutarla. Haz clic sobre una palabra del medio: el cursor va ahí. Escribe una letra: aparece en ese lugar.
+- Con una línea que la terminal partió en dos filas, haz clic en la segunda fila y luego en la primera: el cursor llega a cada una.
+- Haz clic en la salida de un comando anterior: el cursor no se mueve.
+- Abre `less` sobre un archivo largo y haz clic: no pasa nada (no se mueve con flechas).
+- Arrastra para seleccionar en zsh: selecciona como siempre, y el cursor no se mueve.
+- **Nunca** aparece el historial de comandos ni de prompts por un clic.
+
+- [ ] PASA  - [ ] FALLA
+
+### 4. Pegar imágenes
+
+- Toma una captura al portapapeles con cmd+ctrl+shift+4 y pulsa cmd+v en Claude Code: aparece «[Image #1]».
+- Copia una imagen desde Vista Previa o desde un navegador y pégala: también se adjunta.
+- Copia texto y pégalo: se pega el texto, como siempre.
+- Copia un archivo en Finder y pégalo: se pega su ruta como texto, no se adjunta.
+- Con el portapapeles vacío no pasa nada.
+- ctrl+v con una captura en el portapapeles también la adjunta.
+- En una sesión de shell (zsh), cmd+v con solo una captura no escribe nada.
+- Si cmd+v con una captura no adjunta nada, anótalo para la planificadora: gpui podría no entregar el formato de la captura (D-83).
+
+- [ ] PASA  - [ ] FALLA
+
+### 5. Lo que no cambia
+
+- La rueda y el touchpad siguen como en el 3F-c: en Claude Code nunca aparece «History n/m».
+- ⌫ con una selección de la terminal (hecha con Shift en pantalla completa, o en Claude Code clásico) la borra como en el 3F-c.
+- En zsh, haz un clic sobre «hola» y enseguida un triple clic sobre la misma línea, y pulsa ⌫: se borra toda la selección, no un solo carácter.
+- En zsh con una sugerencia gris (zsh-autosuggestions o fish), un clic sobre la parte gris no la acepta.
+- Abre `fzf` y elige una línea con el ratón: al volver a zsh no aparece basura como `^[[<0;…m`.
+- cmd+clic sobre una URL todavía no la abre (pendiente).
+
+- [ ] PASA  - [ ] FALLA

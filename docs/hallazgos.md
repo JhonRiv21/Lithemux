@@ -48,5 +48,6 @@ Antes de revisar el repo, cada regla se prueba contra sus dos ejemplos. Si no ma
 | `H-013` | prueba de Jhon del bloque 3F (commit a959493), corregido en el 3F-b | Una composición de la terminal descartada (`composition.unmark()`) en vez de confirmada: al pulsar el botón para detener el dictado se borraba lo dicho |
 | `H-014` | prueba de Jhon en el `.app`, encargo 3F-c | La rueda o el touchpad convertidos en flechas en la pantalla alterna (modo 1007): en Claude Code recorrían el historial de prompts |
 | `H-015` | copia de la base de Jhon, revisada por la planificadora, bloque 3I | El importador de cmux dejaba sesiones sin carpeta propia (`cwd` vacío): heredaban la raíz de la categoría, que podía no ser la carpeta de su conversación (D-82) |
+| `H-016` | preventiva, encargo 3F-e | Un clic que moviera el cursor del prompt con ↑ o ↓ abriría el historial de prompts de Claude Code, como la rueda en H-014 (D-83) |
 
 El funcionamiento del mecanismo se prueba en `crates/core/tests/findings_lint.rs` con una regla de muestra en un directorio temporal.

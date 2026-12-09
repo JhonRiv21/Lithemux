@@ -1,0 +1,1 @@
+"up"|"down"|\\x1b\[[AB]|\\x1bO[AB]|b'[AB]'

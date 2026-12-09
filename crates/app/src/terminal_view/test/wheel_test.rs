@@ -85,14 +85,18 @@ fn with_classic_reports_the_wheel_is_three_bytes_plus_32() {
     );
 }
 
-// The classic form cannot say a column past 223; xterm sends nothing there.
+// Audit of 3F-e, 3: the classic form cannot say a column or line past
+// 223; like xterm, it says 223 there instead of saying nothing.
 #[test]
-fn a_place_the_classic_form_cannot_say_sends_nothing() {
+fn past_223_the_classic_form_says_223() {
     let modes = WheelModes {
         mouse_report: true,
         ..WheelModes::default()
     };
-    assert_eq!(wheel_action(1, modes, (300, 0)), WheelAction::Nothing);
+    assert_eq!(
+        wheel_action(1, modes, (300, 400)),
+        WheelAction::Report(vec![0x1b, b'[', b'M', 64 + 32, 255, 255])
+    );
     let utf8 = WheelModes {
         utf8: true,
         ..modes

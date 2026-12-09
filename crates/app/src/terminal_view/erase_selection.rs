@@ -3,29 +3,14 @@
 //! as the selection has characters, and only when the selection ends at
 //! the cursor. Without gpui.
 //!
-//! Claude Code draws its prompt in hard rows: a row that goes on below is
-//! indented by two spaces, and the space it was split at is gone. So no row
-//! counts its indent, and each break of a row counts one. A row the
-//! terminal wrapped by itself (zsh) is full and goes on as it is.
-//! A DEL too many at the start of a prompt does nothing; one too few
-//! leaves letters behind, so when in doubt the count is high.
+//! The rows count as `prompt_rows` says. A DEL too many at the start of a
+//! prompt does nothing; one too few leaves letters behind, so when in doubt
+//! the count is high.
+
+use super::prompt_rows::{Row, break_counts, characters_between, indent_ends, text_ends};
 
 /// One ⌫ never sends more than this many DEL.
 pub const MOST_DELS: usize = 4096;
-
-/// A row of the selection, as the terminal shows it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Row {
-    /// Each character with its column; blank cells are spaces. A wide
-    /// character is one entry, at its first cell.
-    pub cells: Vec<(usize, char)>,
-    /// The terminal wrapped it into the next row: that break is no
-    /// character, and the next row has no indent.
-    pub wrapped: bool,
-    /// It goes on from a row the terminal wrapped: its leading blanks are
-    /// typed spaces, not an indent.
-    pub after_wrap: bool,
-}
 
 /// Where the selection starts and ends, as row and column. Row 0 is the
 /// first row of `rows`, and the last row of `rows` is where it ends.
@@ -50,31 +35,19 @@ pub fn dels_for_selection(
     }
     let mut count = 0;
     for (index, row) in rows.iter().enumerate() {
-        let after_wrap = row.after_wrap || (index > 0 && rows[index - 1].wrapped);
         // An indent is never erased: it is not the user's (audit of 3F-c, 2).
-        let indent_ends = if after_wrap {
-            0
-        } else {
-            first_written(row).unwrap_or(usize::MAX)
-        };
+        let indent = indent_ends(rows, index);
         let from = match index {
-            0 => selected.start_column.max(indent_ends),
-            _ => indent_ends,
+            0 => selected.start_column.max(indent),
+            _ => indent,
         };
         let until = if index == last {
             cursor_column
-        } else if row.wrapped {
-            // A full row: a space typed at its end is a character.
-            row.cells.last().map_or(0, |(column, _)| column + 1)
         } else {
-            last_written(row).map_or(0, |column| column + 1)
+            text_ends(row)
         };
-        count += row
-            .cells
-            .iter()
-            .filter(|(column, _)| (from..until).contains(column))
-            .count();
-        if index < last && !row.wrapped {
+        count += characters_between(row, from, until);
+        if index < last && break_counts(row) {
             count += 1;
         }
     }
@@ -97,19 +70,4 @@ fn ends_at_the_cursor(row: &Row, end_column: usize, cursor_column: usize) -> boo
             .all(|(column, c)| !(cursor_column..=end_column).contains(column) || *c == ' ');
     }
     end_column + 1 == cursor_column || before == Some(end_column)
-}
-
-fn first_written(row: &Row) -> Option<usize> {
-    row.cells
-        .iter()
-        .find(|(_, c)| *c != ' ')
-        .map(|(column, _)| *column)
-}
-
-fn last_written(row: &Row) -> Option<usize> {
-    row.cells
-        .iter()
-        .rev()
-        .find(|(_, c)| *c != ' ')
-        .map(|(column, _)| *column)
 }

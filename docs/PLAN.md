@@ -710,6 +710,20 @@ Criterio 4 de la Fase 2 (reiniciar el Mac): **cerrado el 2-dic-2026 por simulaci
 
     **Unido con el navegador del 3H** (7-dic-2026): el botón y cmd+w respetan las pestañas de página (`page-<n>`), así que un panel con solo páginas no está vacío, y cerrar un panel cierra sus páginas. Con una página al frente no se dicta (D-71, D-79).
 
+  - **3F-e, clics al programa, clic mueve el cursor y pegar imágenes** (pedido de Jhon, 9-dic-2026; rama `feat/clic-mueve-cursor` desde `main` 9154788; D-83). Jhon quiere hacer clic en los shells y agentes que Claude Code muestra, como en cmux, y clic en el prompt para corregir una palabra sin las flechas. Claude Code en pantalla completa pide el ratón (1049, 1003 y 1006 en el registro de modos de Jhon) y atiende él mismo los clics; D-83 reemplaza el punto de D-78 que solo reportaba la rueda.
+    - **Clics al programa:** si el programa pidió 1000, 1002 o 1003, el botón izquierdo sin Shift se le reporta y no hace selección local: presionar es el botón 0, soltar es SGR «m» o el botón 3 en la forma clásica. Con 1002 o 1003 se reporta el arrastre (32 + botón); con 1003, el movimiento sin botón (35). Solo se reporta un cambio de celda. La codificación es la de la rueda (`mouse_report.rs`), sin modificadores. El clic que da foco también se reporta, y uno reportado limpia la selección local.
+    - **Shift** fuerza la selección local de siempre, también con doble y triple clic. Ahí ⌫ sobre la selección sigue como en 3F-c.
+    - **Clic que mueve el cursor**, solo de respaldo: sin ratón pedido y en la pantalla normal (zsh, Claude Code clásico), un clic simple dentro del prompt manda ← o → hasta la letra del clic (`click_to_move.rs`), si no llega un segundo clic en 500 ms. El prompt es la caja de Claude Code si hay un borde arriba; si no, la fila del cursor y las unidas a ella por WRAPLINE. Una sugerencia gris del shell no es texto. En la pantalla alterna sin ratón no manda nada.
+    - **cmd+v:** con texto en el portapapeles pega el texto, aunque también haya imagen. Con solo una imagen, en una sesión de Claude manda ctrl+v (0x16), sin bracketed paste, y Claude Code lee la imagen él mismo; en una de shell no manda nada. Vacío, no manda nada.
+    - **Fuera:** cmd+clic para abrir URLs (pendiente) y soltar archivos sobre la terminal.
+    - **Criterios de cierre:**
+      1. en Claude Code, un clic en un agente o tarea lo abre;
+      2. un clic en el prompt ubica el cursor;
+      3. Shift + arrastre selecciona localmente;
+      4. cmd+v con una captura en el portapapeles la adjunta como [Image #N];
+      5. en zsh, un clic en la línea mueve el cursor;
+      6. nunca se mandan ↑ ni ↓ (H-014, H-016).
+
 - **3I Mover una sesión a otra categoría** (pedido de Jhon, 7-dic-2026; rama `feat/mover-sesiones` desde `main` 288b96b, tag v0.1.0; D-81). Jhon importó desde cmux y todo quedó en JHONRIVERO. Después creó SELEKTAL y quiere pasar ahí sesiones como «Selektal ejecutor». Hoy `category_id` queda fijo desde la creación.
   1. **Qué se mueve.** Una sesión pasa de la categoría A a la B en cualquier estado: corriendo, idle, hibernada, terminada o «abierta en otro lado». También se puede mover desde «Fijadas».
   2. **Tres caminos y un solo caso de uso** (`session::application::move_session`):

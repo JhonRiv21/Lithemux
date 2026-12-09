@@ -6,6 +6,7 @@ use gpui::{
     App, Context, Entity, FocusHandle, Focusable, IntoElement, Render, Task, Window, div,
     prelude::*, rgb,
 };
+use lithemux_core::modules::session::Profile;
 use lithemux_core::modules::workspace::{
     Layout, SqliteLayoutRepository, restore_layout, save_layout,
 };
@@ -148,7 +149,15 @@ impl Workspace {
             if is_shown.is_some_and(|shown| shown.shows(&terminal)) {
                 continue;
             }
-            let view = cx.new(|cx| TerminalView::new(Rc::clone(&terminal), wakes, window, cx));
+            let claude = self
+                .live
+                .read(cx)
+                .session(&id)
+                .is_some_and(|session| session.profile == Profile::Claude);
+            let view = cx.new(|cx| {
+                TerminalView::new(Rc::clone(&terminal), wakes, window, cx)
+                    .pasting_into_claude(claude)
+            });
             // The dictation button of its pane follows it (3F-b).
             cx.subscribe(&view, |_, _, _: &DictationChanged, cx| cx.notify())
                 .detach();

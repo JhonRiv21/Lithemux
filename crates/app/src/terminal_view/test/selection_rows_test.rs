@@ -92,3 +92,12 @@ fn with_the_cursor_hidden_the_selection_is_not_erased() {
     select(&mut term, (0, 7), (0, 11));
     assert_eq!(dels(&term), None);
 }
+
+// Audit of 3F-e, 9: a row filled to its last column leaves the cursor
+// waiting to wrap, after the last letter: the whole selection is erased.
+#[test]
+fn a_full_row_with_the_cursor_waiting_to_wrap_is_erased_whole() {
+    let mut term = after(&format!("% {}", "a".repeat(22)));
+    select(&mut term, (0, 2), (0, 23));
+    assert_eq!(dels(&term), Some(22));
+}

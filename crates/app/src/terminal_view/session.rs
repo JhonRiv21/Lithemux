@@ -10,8 +10,9 @@ use alacritty_terminal::grid::{Dimensions, Scroll};
 use alacritty_terminal::index::{Column, Line, Point, Side};
 use alacritty_terminal::selection::{Selection, SelectionType};
 use alacritty_terminal::sync::FairMutex;
-use alacritty_terminal::term::{Term, TermMode, viewport_to_point};
+use alacritty_terminal::term::{Term, viewport_to_point};
 
+use super::click_rows::arrows_to_click;
 use super::emulator::{Emulator, TermDimensions};
 use super::erase_selection::dels_for_selection;
 use super::error::TerminalError;
@@ -21,21 +22,12 @@ use super::paste::paste_bytes;
 use super::pty::{GridSize, PtyProcess, PtyStreams, ShellCommand};
 use super::pump::{end_stalled_syncs, read_output, write_input};
 use super::selection_rows::selection_rows;
-use super::wheel::WheelModes;
+use super::session_modes::{SessionModes, session_modes};
 
 /// A one-column grid makes alacritty's reflow of wide characters run away.
 const MIN_COLUMNS: u16 = 2;
 const FOCUS_IN: &[u8] = b"\x1b[I";
 const FOCUS_OUT: &[u8] = b"\x1b[O";
-
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct SessionModes {
-    pub app_cursor: bool,
-    pub bracketed_paste: bool,
-    pub focus_events: bool,
-    /// What the wheel does depends on these (3F-c).
-    pub wheel: WheelModes,
-}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct GridPoint {
@@ -202,18 +194,7 @@ impl TerminalSession {
     }
 
     pub fn modes(&self) -> SessionModes {
-        let mode = *self.emulator.lock().term.mode();
-        SessionModes {
-            app_cursor: mode.contains(TermMode::APP_CURSOR),
-            bracketed_paste: mode.contains(TermMode::BRACKETED_PASTE),
-            focus_events: mode.contains(TermMode::FOCUS_IN_OUT),
-            wheel: WheelModes {
-                alt_screen: mode.contains(TermMode::ALT_SCREEN),
-                mouse_report: mode.intersects(TermMode::MOUSE_MODE),
-                sgr: mode.contains(TermMode::SGR_MOUSE),
-                utf8: mode.contains(TermMode::UTF8_MOUSE),
-            },
-        }
+        session_modes(*self.emulator.lock().term.mode())
     }
 
     /// Positive moves towards older output.
@@ -257,6 +238,11 @@ impl TerminalSession {
         let term = &self.emulator.lock().term;
         let (rows, selected, cursor) = selection_rows(term)?;
         dels_for_selection(&rows, selected, cursor)
+    }
+
+    /// The ← or → that take the cursor to a click in the prompt (3F-e).
+    pub fn arrows_to(&self, at: GridPoint) -> Option<Vec<u8>> {
+        arrows_to_click(&self.emulator.lock().term, at)
     }
 
     pub fn selected_text(&self) -> Option<String> {

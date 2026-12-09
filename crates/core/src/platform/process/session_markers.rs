@@ -14,9 +14,9 @@ use std::path::Path;
 use std::process::{Child, Command, Output, Stdio};
 
 /// Set by Claude Code in what it spawns. The first group is documented
-/// (code.claude.com/docs/en/env-vars); the second was seen in a real session
-/// of v2.1.330 and is not documented.
-const CLAUDE_CODE_MARKERS: [&str; 15] = [
+/// (code.claude.com/docs/en/env-vars); the second was seen in real sessions
+/// (v2.1.330, and the last one in December 2026) and is not documented.
+const CLAUDE_CODE_MARKERS: [&str; 16] = [
     "CLAUDECODE",
     "CLAUDE_CODE_CHILD_SESSION",
     "CLAUDE_CODE_SESSION_ID",
@@ -31,6 +31,7 @@ const CLAUDE_CODE_MARKERS: [&str; 15] = [
     "CLAUDE_CODE_SESSION_ATTENDED",
     "CLAUDE_CODE_CHILD_NOTES_DIR",
     "CLAUDE_CODE_SSE_PORT",
+    "CLAUDE_CODE_STARTER_READS_FOLDER_SETTINGS",
     "AI_AGENT",
 ];
 

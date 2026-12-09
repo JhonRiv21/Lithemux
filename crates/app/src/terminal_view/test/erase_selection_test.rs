@@ -3,7 +3,8 @@
 //! cursor; in Claude Code the rows after the first are indented two spaces
 //! and each break of a row is one character.
 
-use crate::terminal_view::erase_selection::{MOST_DELS, Row, Selected, dels_for_selection};
+use crate::terminal_view::erase_selection::{MOST_DELS, Selected, dels_for_selection};
+use crate::terminal_view::prompt_rows::Row;
 
 /// Characters that take two cells.
 const WIDE: [char; 3] = ['日', '本', '語'];
@@ -25,6 +26,7 @@ fn row(text: &str, wrapped: bool) -> Row {
         cells,
         wrapped,
         after_wrap: false,
+        dim: Vec::new(),
     }
 }
 

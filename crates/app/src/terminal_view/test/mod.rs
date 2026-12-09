@@ -2,6 +2,9 @@
 
 mod cell_of_test;
 mod child_env_test;
+mod click_rows_test;
+mod click_to_move_test;
+mod clipboard_paste_test;
 mod composition_test;
 mod echo_guard_test;
 mod erase_selection_test;
@@ -12,6 +15,9 @@ mod keys_test;
 mod listening_test;
 mod mode_log_test;
 mod paste_test;
+mod pointer_policy_test;
+mod pointer_state_test;
 mod pty_environment_test;
 mod selection_rows_test;
+mod session_modes_test;
 mod wheel_test;

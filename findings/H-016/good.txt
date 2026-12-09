@@ -1,0 +1,4 @@
+    let (key, count) = match arrows {
+        Arrows::Left(count) => ("left", count),
+        Arrows::Right(count) => ("right", count),
+    };
